@@ -1,0 +1,72 @@
+"""Command-line interface: panthous IN.fasta -o OUTDIR [options]"""
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+
+from . import __version__
+from .pipeline import Options, Panthous
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="panthous",
+        description="Rotate and reverse-complement circular genomes (mitogenomes, plasmids, "
+                    "bacteria) so that they share one start and one orientation, ready for "
+                    "multiple sequence alignment.")
+    p.add_argument("fasta", help="multi-FASTA of circular sequences (optionally .gz)")
+    p.add_argument("-o", "--outdir", required=True, help="output directory")
+    p.add_argument("-t", "--threads", type=int, default=4)
+    p.add_argument("--vg", help="path to the vg binary (default: $PANTHOUS_VG or vg on PATH)")
+    g = p.add_argument_group("guide tree")
+    g.add_argument("-k", "--kmer", type=int, help="k-mer size for distances (default: automatic)")
+    g.add_argument("--sketch", type=int, help="bottom-s sketch size (default: exact for < 500 kb)")
+    g.add_argument("--ladder", choices=["branch", "height", "mean"], default="branch",
+                   help="child ordering at each tree node (default: shorter branch first)")
+    g.add_argument("--order", choices=["tree", "input"], default="tree",
+                   help="order in which sequences are added to the graph")
+    s = p.add_argument_group("start position")
+    s.add_argument("--start", default="seed",
+                   help="seed: start of the first (left-most) sequence [default]; "
+                        "ref:NAME: start/orientation of sequence NAME; "
+                        "anchor: longest node shared once by all sequences; "
+                        "motif:FASTA: start of a gene/motif (e.g. tRNA-Phe, COX1, dnaA)")
+    s.add_argument("--no-snap", action="store_true",
+                   help="do not move the start to the nearest node shared by all sequences")
+    a = p.add_argument_group("graph alignment (vg giraffe)")
+    a.add_argument("--min-k", type=int, default=19, help="minimizer k (default 19)")
+    a.add_argument("--min-w", type=int, default=5, help="minimizer window (default 5)")
+    a.add_argument("--preset", default="r10", help="giraffe parameter preset (default r10)")
+    a.add_argument("--prerotate", choices=["auto", "always", "never"], default="auto")
+    a.add_argument("--min-identity", type=float, default=0.5)
+    o = p.add_argument_group("output")
+    o.add_argument("--output-order", choices=["input", "tree"], default="input")
+    o.add_argument("--keep-work", action="store_true", help="keep intermediate vg files")
+    o.add_argument("--workdir", help="directory for intermediate files (kept)")
+    p.add_argument("-v", "--verbose", action="count", default=0)
+    p.add_argument("--version", action="version", version=f"panthous {__version__}")
+    return p
+
+
+def main(argv=None) -> int:
+    a = build_parser().parse_args(argv)
+    logging.basicConfig(level=logging.DEBUG if a.verbose > 1 else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    opts = Options(threads=a.threads, vg=a.vg, k=a.kmer, sketch=a.sketch, ladder=a.ladder, order=a.order,
+                   start=a.start, min_k=a.min_k, min_w=a.min_w, preset=a.preset, prerotate=a.prerotate,
+                   min_identity=a.min_identity, keep_work=a.keep_work, snap=not a.no_snap, output_order=a.output_order,
+                   workdir=a.workdir)
+    res = Panthous(opts).run(a.fasta, a.outdir)
+    n_unplaced = sum(not r.placed for r in res)
+    flagged = [r.name for r in res if r.kmer_agrees == "NO" or "inversion" in r.note]
+    print(f"panthous: {len(res)} sequences, {sum(r.strand == '-' for r in res)} reverse-complemented, "
+          f"{n_unplaced} unplaced; output in {a.outdir}/rotated.fasta", file=sys.stderr)
+    if flagged:
+        print(f"panthous: check report.tsv for {len(flagged)} flagged sequence(s): {', '.join(flagged[:10])}",
+              file=sys.stderr)
+    return 0 if n_unplaced == 0 else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

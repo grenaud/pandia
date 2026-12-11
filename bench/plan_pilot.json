@@ -1,0 +1,18 @@
+{
+  "root": "/home/gabriel/projects/panthous/bench_data/sim_root.fasta",
+  "empirical_dir": "/home/gabriel/projects/panthous/bench_data/empirical",
+  "tools": ["panthous", "mars"],
+  "timeout_s": 7200,
+  "msa": true,
+  "cases": [
+    {"kind": "sim", "n": 10, "depth": 0.02, "mode": "shift", "reps": 2},
+    {"kind": "sim", "n": 10, "depth": 0.1, "mode": "shift", "reps": 2},
+    {"kind": "sim", "n": 10, "depth": 0.3, "mode": "shift", "reps": 2},
+    {"kind": "sim", "n": 10, "depth": 0.1, "mode": "shift_rc", "reps": 2},
+    {"kind": "emp", "dataset": "suina", "mode": "shift", "reps": 1},
+    {"kind": "emp", "dataset": "suina", "mode": "shift_rc", "reps": 1},
+    {"kind": "emp", "dataset": "suina", "mode": "shift_partial", "reps": 1},
+    {"kind": "emp", "dataset": "animals10", "mode": "shift", "reps": 1},
+    {"kind": "emp", "dataset": "animals10", "mode": "shift_rc", "reps": 1}
+  ]
+}
