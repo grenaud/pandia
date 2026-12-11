@@ -1,4 +1,4 @@
-"""Command-line interface: panthous IN.fasta -o OUTDIR [options]"""
+"""Command-line interface: pandia IN.fasta -o OUTDIR [options]"""
 from __future__ import annotations
 
 import argparse
@@ -6,19 +6,19 @@ import logging
 import sys
 
 from . import __version__
-from .pipeline import Options, Panthous
+from .pipeline import Options, Pandia
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="panthous",
+        prog="pandia",
         description="Rotate and reverse-complement circular genomes (mitogenomes, plasmids, "
                     "bacteria) so that they share one start and one orientation, ready for "
                     "multiple sequence alignment.")
     p.add_argument("fasta", help="multi-FASTA of circular sequences (optionally .gz)")
     p.add_argument("-o", "--outdir", required=True, help="output directory")
     p.add_argument("-t", "--threads", type=int, default=4)
-    p.add_argument("--vg", help="path to the vg binary (default: $PANTHOUS_VG or vg on PATH)")
+    p.add_argument("--vg", help="path to the vg binary (default: $PANDIA_VG or vg on PATH)")
     g = p.add_argument_group("guide tree")
     g.add_argument("-k", "--kmer", type=int, help="k-mer size for distances (default: automatic)")
     g.add_argument("--sketch", type=int, help="bottom-s sketch size (default: exact for < 500 kb)")
@@ -45,7 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
     o.add_argument("--keep-work", action="store_true", help="keep intermediate vg files")
     o.add_argument("--workdir", help="directory for intermediate files (kept)")
     p.add_argument("-v", "--verbose", action="count", default=0)
-    p.add_argument("--version", action="version", version=f"panthous {__version__}")
+    p.add_argument("--version", action="version", version=f"pandia {__version__}")
     return p
 
 
@@ -57,13 +57,13 @@ def main(argv=None) -> int:
                    start=a.start, min_k=a.min_k, min_w=a.min_w, preset=a.preset, prerotate=a.prerotate,
                    min_identity=a.min_identity, keep_work=a.keep_work, snap=not a.no_snap, output_order=a.output_order,
                    workdir=a.workdir)
-    res = Panthous(opts).run(a.fasta, a.outdir)
+    res = Pandia(opts).run(a.fasta, a.outdir)
     n_unplaced = sum(not r.placed for r in res)
     flagged = [r.name for r in res if r.kmer_agrees == "NO" or "inversion" in r.note]
-    print(f"panthous: {len(res)} sequences, {sum(r.strand == '-' for r in res)} reverse-complemented, "
+    print(f"pandia: {len(res)} sequences, {sum(r.strand == '-' for r in res)} reverse-complemented, "
           f"{n_unplaced} unplaced; output in {a.outdir}/rotated.fasta", file=sys.stderr)
     if flagged:
-        print(f"panthous: check report.tsv for {len(flagged)} flagged sequence(s): {', '.join(flagged[:10])}",
+        print(f"pandia: check report.tsv for {len(flagged)} flagged sequence(s): {', '.join(flagged[:10])}",
               file=sys.stderr)
     return 0 if n_unplaced == 0 else 2
 

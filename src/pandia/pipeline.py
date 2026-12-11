@@ -1,4 +1,4 @@
-"""panthous pipeline: k-mer distances -> NJ order -> progressive vg graph -> rotate/flip."""
+"""pandia pipeline: k-mer distances -> NJ order -> progressive vg graph -> rotate/flip."""
 from __future__ import annotations
 
 import json
@@ -22,7 +22,7 @@ from .seqio import Record, read_fasta, revcomp, rotate, vg_safe, write_fasta
 from .tree import ladder_order
 from .vg import VG, VGError
 
-log = logging.getLogger("panthous")
+log = logging.getLogger("pandia")
 
 
 @dataclass
@@ -72,7 +72,7 @@ class SeqResult:
     note: str = ""
 
 
-class Panthous:
+class Pandia:
     def __init__(self, opts: Options):
         self.o = opts
         self.vg = VG(opts.vg, opts.threads)
@@ -100,7 +100,7 @@ class Panthous:
         for pos, i in enumerate(order):
             res[i].order = pos
 
-        work = self.o.workdir or tempfile.mkdtemp(prefix="panthous_", dir=outdir)
+        work = self.o.workdir or tempfile.mkdtemp(prefix="pandia_", dir=outdir)
         os.makedirs(work, exist_ok=True)
         try:
             # 4-6. progressive graph
@@ -560,7 +560,7 @@ class Panthous:
                 d = asdict(r)
                 fh.write("\t".join(_fmt(d[c]) for c in cols) + "\n")
         meta = {
-            "panthous_version": __version__,
+            "pandia_version": __version__,
             "vg_version": self.vg.version(),
             "options": {k: v for k, v in asdict(self.o).items()},
             "elapsed_s": round(elapsed, 2),

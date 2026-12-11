@@ -9,7 +9,7 @@ import subprocess
 import time
 from typing import Dict, Iterator, List, Optional
 
-log = logging.getLogger("panthous")
+log = logging.getLogger("pandia")
 
 
 class VGError(RuntimeError):
@@ -17,10 +17,10 @@ class VGError(RuntimeError):
 
 
 def find_vg(explicit: Optional[str] = None) -> str:
-    for cand in (explicit, os.environ.get("PANTHOUS_VG"), shutil.which("vg")):
+    for cand in (explicit, os.environ.get("PANDIA_VG"), shutil.which("vg")):
         if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
             return os.path.abspath(cand)
-    raise VGError("vg binary not found: pass --vg, set PANTHOUS_VG, or put vg on PATH")
+    raise VGError("vg binary not found: pass --vg, set PANDIA_VG, or put vg on PATH")
 
 
 class VG:

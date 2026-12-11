@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "panthous"
+name = "pandia"
 version = "0.1.0"
 description = "Rotate and orient circular genomes consistently before multiple sequence alignment, using a k-mer guide tree and a progressive vg variation graph"
 readme = "README.md"
@@ -15,7 +15,7 @@ license = {text = "MIT"}
 test = ["pytest"]
 
 [project.scripts]
-panthous = "panthous.cli:main"
+pandia = "pandia.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

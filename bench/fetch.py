@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
-TOOL = "panthous-benchmark"
+TOOL = "pandia-benchmark"
 VGORIENT = "/home/gabriel/projects/panthous/vgOrient/datasets"
 
 APES6 = ["GU189665.1", "JN191188.1", "KF914214.1", "KU308539.1", "NC_002083.1", "NC_011120.1"]
@@ -93,7 +93,7 @@ def main():
             taxon, n = TAXA[name]
             term = QUERY.format(taxon=taxon)
             hits = sorted(esearch_all(term))
-            rng = random.Random(f"panthous-{name}")
+            rng = random.Random(f"pandia-{name}")
             pick = sorted(rng.sample(hits, min(n, len(hits))))
             write(outdir, name, efetch(pick), {"source": "Balicki 2022 thesis App. G query", "query": term,
                                                "n_hits": len(hits), "date": time.strftime("%Y-%m-%d"),

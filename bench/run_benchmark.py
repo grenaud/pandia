@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Benchmark panthous against MARS.
+"""Benchmark pandia against MARS.
 
 usage: run_benchmark.py PLAN.json OUTDIR [--jobs 2] [--threads 4] [--only REGEX]
 
@@ -7,7 +7,7 @@ PLAN.json:
 {
   "root": "bench_data/sim_root.fasta",
   "empirical_dir": "bench_data/empirical",
-  "tools": ["panthous", "mars"],
+  "tools": ["pandia", "mars"],
   "timeout_s": 10800,
   "cases": [
      {"kind": "sim", "n": 10, "depth": 0.05, "mode": "shift_rc", "reps": 5},
@@ -140,8 +140,8 @@ def run_tool(tool, d, threads, timeout, vg):
     od = os.path.join(d, tool)
     os.makedirs(od, exist_ok=True)
     log = os.path.join(od, "time.log")
-    if tool == "panthous":
-        cmd = [sys.executable, "-m", "panthous", inp, "-o", od, "-t", str(threads), "--vg", vg]
+    if tool == "pandia":
+        cmd = [sys.executable, "-m", "pandia", inp, "-o", od, "-t", str(threads), "--vg", vg]
         out = os.path.join(od, "rotated.fasta")
     elif tool in ("mars", "mars_exact"):
         out = os.path.join(od, "rotated.fasta")
@@ -188,7 +188,7 @@ def job(case, tool, plan, outdir, threads, results, vg):
             rec["eval_error"] = str(e)[-500:]
     else:
         rec["failed"] = True
-    if tool == "panthous":
+    if tool == "pandia":
         gfa = os.path.join(d, tool, "graph.gfa")
         if plan.get("drop_gfa", True) and os.path.exists(gfa):
             os.remove(gfa)
@@ -208,13 +208,13 @@ def main():
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--only")
-    ap.add_argument("--vg", default=os.environ.get("PANTHOUS_VG", "vg"))
+    ap.add_argument("--vg", default=os.environ.get("PANDIA_VG", "vg"))
     a = ap.parse_args()
     plan = json.load(open(a.plan))
     os.makedirs(a.outdir, exist_ok=True)
     results = os.path.join(a.outdir, "results.jsonl")
     done = done_set(results)
-    tools = plan.get("tools", ["panthous", "mars"]) + ["input"]
+    tools = plan.get("tools", ["pandia", "mars"]) + ["input"]
     cases = case_list(plan)
     if a.only:
         cases = [c for c in cases if re.search(a.only, c["id"])]

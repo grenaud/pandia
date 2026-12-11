@@ -19,7 +19,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, __file__.rsplit("/bench/", 1)[0] + "/src")
-from panthous.seqio import Record, read_fasta, write_fasta  # noqa: E402
+from pandia.seqio import Record, read_fasta, write_fasta  # noqa: E402
 
 
 def yule_tree(n, rng):

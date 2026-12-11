@@ -3,10 +3,10 @@ import random
 import numpy as np
 import pytest
 
-from panthous.graph import PathIndex, input_to_path, locate, path_to_input, project
-from panthous.kmers import KmerProfile, distance_matrix, kmer_codes, relative_strand
-from panthous.seqio import revcomp, rotate
-from panthous.tree import ladder_order, ladderize, midpoint_root, neighbor_joining
+from pandia.graph import PathIndex, input_to_path, locate, path_to_input, project
+from pandia.kmers import KmerProfile, distance_matrix, kmer_codes, relative_strand
+from pandia.seqio import revcomp, rotate
+from pandia.tree import ladder_order, ladderize, midpoint_root, neighbor_joining
 
 
 def rseq(n, seed=0):
@@ -72,7 +72,7 @@ def test_nj_recovers_additive_tree_and_order():
 
 
 def test_ladder_shorter_branch_left():
-    from panthous.tree import Node
+    from pandia.tree import Node
     root = Node(children=[Node("x", length=5.0), Node(children=[Node("a", length=2.0), Node("b", length=1.0)], length=1.0)])
     ladderize(root, "branch")
     assert root.leaves() == ["b", "a", "x"]
@@ -139,8 +139,8 @@ def test_project_extrapolates_over_missing_node():
 
 
 # ---------------------------------------------------------------- regressions from review
-from panthous.kmers import frame_offset, minority_strand_run  # noqa: E402
-from panthous.tree import _nwk_label, neighbor_joining as _nj  # noqa: E402
+from pandia.kmers import frame_offset, minority_strand_run  # noqa: E402
+from pandia.tree import _nwk_label, neighbor_joining as _nj  # noqa: E402
 
 
 @pytest.mark.parametrize("indel_at", [500, 3000, 6000, 9000])
