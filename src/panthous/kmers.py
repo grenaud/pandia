@@ -217,18 +217,72 @@ def frame_offset(frame: str, q: str, k: int = 15, bin_bp: int = 64,
             continue
         qi = np.nonzero(m)[0]
         fi = uniq_pos[np.searchsorted(uniq_codes, qc[qi])]
-        diag = (qi - fi) % Lq
+        Lf = len(frame)
+        back = fi <= Lf // 2
+        # project each anchor onto the nearer copy of the frame origin (circular frame)
+        diag = np.where(back, qi - fi, qi + (Lf - fi)) % Lq
+        dist0 = np.where(back, fi, Lf - fi)
         nb = max(1, Lq // bin_bp)
-        hist = np.bincount((diag * nb // Lq).astype(np.int64), minlength=nb)
-        # circular smoothing over neighbouring bins
-        sm = hist + np.roll(hist, 1) + np.roll(hist, -1)
+        binned = (diag * nb // Lq).astype(np.int64)
+        hist = np.bincount(binned, minlength=nb)
+        sm = hist + np.roll(hist, 1) + np.roll(hist, -1) if nb >= 3 else hist
         b = int(np.argmax(sm))
         votes = int(sm[b])
         if best is None or votes > best[2]:
-            sel = np.isin((diag * nb // Lq).astype(np.int64), [(b - 1) % nb, b, (b + 1) % nb])
-            j = int(np.argmin(fi[sel]))                    # anchor closest to frame origin
-            q0 = int((qi[sel][j] - fi[sel][j]) % Lq)
+            sel = np.isin(binned, [(b - 1) % nb, b, (b + 1) % nb])
+            j = int(np.argmin(dist0[sel]))                 # anchor closest to the frame origin
+            q0 = int(diag[sel][j])
             best = (strand, q0, votes)
     if best is None or best[2] < min_votes:
         return None
     return best
+
+
+def strand_window_flags(seq: str, other: str, k: int = 15, window: int = 500, step: int = 250,
+                        min_hits: int = 8) -> Optional[np.ndarray]:
+    """Per window of seq (start = i*step): +1 if the window matches `other` mostly on
+    the opposite strand, -1 if mostly on the same strand, 0 if no evidence.
+    None if seq as a whole matches `other` on the opposite strand."""
+    sf, _ = kmer_codes_positions(seq, k)
+    of, orv = kmer_codes_positions(other, k)
+    bad = np.uint64(0xFFFFFFFFFFFFFFFF)
+    cis = np.isin(sf, np.unique(of[of != bad])) & (sf != bad)
+    trans = np.isin(sf, np.unique(orv[orv != bad])) & (sf != bad)
+    if cis.sum() < trans.sum():
+        return None
+    L = len(seq)
+    out = []
+    for a in range(0, L, step):
+        idx = np.arange(a, a + window) % L
+        c, t = int(cis[idx].sum()), int(trans[idx].sum())
+        out.append(1 if (t >= min_hits and t > 2 * c) else (-1 if c >= min_hits and c > 2 * t else 0))
+    return np.array(out, dtype=np.int8)
+
+
+def longest_flag_run(flags: Sequence[bool], L: int, window: int = 500, step: int = 250) -> int:
+    """bp span of the longest circular run of True windows."""
+    flags = list(flags)
+    if not any(flags):
+        return 0
+    if all(flags):
+        return L
+    m = len(flags)
+    first_false = flags.index(False)
+    best = cur = 0
+    for x in range(m):
+        if flags[(first_false + 1 + x) % m]:
+            cur += 1
+            best = max(best, cur)
+        else:
+            cur = 0
+    return min(L, (best - 1) * step + window)
+
+
+def minority_strand_run(seq: str, other: str, k: int = 15, window: int = 500, step: int = 250,
+                        min_hits: int = 8) -> int:
+    """Longest stretch (bp) of seq that matches `other` on the opposite strand while
+    seq as a whole matches `other` on the same strand (both in output orientation)."""
+    f = strand_window_flags(seq, other, k, window, step, min_hits)
+    if f is None:
+        return 0
+    return longest_flag_run(f == 1, len(seq), window, step)

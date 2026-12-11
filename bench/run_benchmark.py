@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -77,24 +78,61 @@ def prepare(case, plan, outdir):
     return d
 
 
+def _group_rss_kb(pgid):
+    """Sum of RSS (kB) over all processes in a process group (Linux /proc)."""
+    tot = 0
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open(f"/proc/{pid}/stat") as fh:
+                st = fh.read()
+            fields = st[st.rindex(")") + 2:].split()
+            if int(fields[2]) != pgid:          # field 5 (pgrp)
+                continue
+            with open(f"/proc/{pid}/status") as fh:
+                for line in fh:
+                    if line.startswith("VmRSS:"):
+                        tot += int(line.split()[1])
+                        break
+        except (OSError, ValueError):
+            pass
+    return tot
+
+
 def timed(cmd, log, timeout):
+    """Run cmd in its own process group under /usr/bin/time -v. Returns
+    (returncode|'timeout', wall_s, peak summed RSS of the process tree in kB, cpu_s)."""
     t0 = time.time()
     full = ["/usr/bin/time", "-v"] + cmd
-    try:
-        with open(log, "w") as fh:
-            r = subprocess.run(full, stdout=fh, stderr=subprocess.STDOUT, timeout=timeout)
-        rc = r.returncode
-    except subprocess.TimeoutExpired:
-        rc = "timeout"
+    peak = [0]
+    with open(log, "w") as fh:
+        p = subprocess.Popen(full, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
+        stop = threading.Event()
+
+        def sampler():
+            while not stop.is_set():
+                peak[0] = max(peak[0], _group_rss_kb(p.pid))
+                stop.wait(0.2)
+        th = threading.Thread(target=sampler, daemon=True)
+        th.start()
+        try:
+            rc = p.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.wait()
+            rc = "timeout"
+        stop.set()
+        th.join()
     wall = time.time() - t0
-    rss = None
+    cpu = 0.0
     try:
         for line in open(log, errors="replace"):
-            if "Maximum resident set size" in line:
-                rss = int(line.split()[-1])
-    except OSError:
+            if "User time (seconds)" in line or "System time (seconds)" in line:
+                cpu += float(line.split()[-1])
+    except (OSError, ValueError):
         pass
-    return rc, wall, rss
+    return rc, wall, peak[0] or None, round(cpu, 2)
 
 
 def run_tool(tool, d, threads, timeout, vg):
@@ -105,15 +143,16 @@ def run_tool(tool, d, threads, timeout, vg):
     if tool == "panthous":
         cmd = [sys.executable, "-m", "panthous", inp, "-o", od, "-t", str(threads), "--vg", vg]
         out = os.path.join(od, "rotated.fasta")
-    elif tool == "mars":
+    elif tool in ("mars", "mars_exact"):
         out = os.path.join(od, "rotated.fasta")
-        cmd = ["mars", "-a", "DNA", "-i", inp, "-o", out, "-m", "0", "-T", str(threads)]
+        cmd = ["mars", "-a", "DNA", "-i", inp, "-o", out, "-m", "1" if tool == "mars_exact" else "0",
+               "-T", str(threads)]
     elif tool == "input":
-        return inp, 0, 0.0, None
+        return inp, 0, 0.0, None, 0.0
     else:
         raise ValueError(tool)
-    rc, wall, rss = timed(cmd, log, timeout)
-    return out, rc, wall, rss
+    rc, wall, rss, cpu = timed(cmd, log, timeout)
+    return out, rc, wall, rss, cpu
 
 
 def done_set(results):
@@ -131,11 +170,14 @@ def done_set(results):
 def job(case, tool, plan, outdir, threads, results, vg):
     d = prepare(case, plan, outdir)
     ref = os.path.join(d, "man.ref.fasta")
-    true_aln = os.path.join(d, "sim.true.fasta") if case["kind"] == "sim" else None
-    out, rc, wall, rss = run_tool(tool, d, threads, plan.get("timeout_s", 10800), vg)
+    # the true alignment does not describe partially inverted sequences: no column truth then
+    true_aln = os.path.join(d, "sim.true.fasta") if case["kind"] == "sim" and case["mode"] != "shift_partial" \
+        else None
+    out, rc, wall, rss, cpu = run_tool(tool, d, threads, plan.get("timeout_s", 10800), vg)
     rec = {"case": case["id"], "tool": tool, "kind": case["kind"], "mode": case["mode"], "rep": case["rep"],
            "n": case.get("n"), "depth": case.get("depth"), "dataset": case.get("dataset"),
-           "rc": rc, "wall_s": round(wall, 2), "max_rss_kb": rss}
+           "rc": rc, "wall_s": round(wall, 2), "cpu_s": cpu, "max_rss_kb": rss,
+           "threads": threads}
     if rc == 0 and os.path.exists(out) and os.path.getsize(out) > 0:
         try:
             ev = evaluate(out, ref, true_aln, msa=plan.get("msa", True), threads=threads)
@@ -176,7 +218,8 @@ def main():
     cases = case_list(plan)
     if a.only:
         cases = [c for c in cases if re.search(a.only, c["id"])]
-    # prepare inputs serially (cheap), then run tool jobs in parallel; slow MARS jobs first
+    # prepare inputs serially (cheap), then run tool jobs; largest n first.
+    # Use --jobs 1 for timing-quality runs (evaluation then never overlaps a timed run).
     for c in cases:
         prepare(c, plan, a.outdir)
     todo = [(c, t) for c in cases for t in tools if (c["id"], t) not in done]

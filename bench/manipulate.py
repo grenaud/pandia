@@ -5,7 +5,8 @@ and record the ground truth.
 modes
   shift          random rotation of every sequence
   shift_rc       random rotation, then reverse complement with p=0.5
-  shift_partial  1-5 random segments (200-3000 bp) reverse-complemented in place
+  shift_partial  1-5 random segments (200-3000 bp, at most 25% of the genome in total)
+                 reverse-complemented in place
                  (in half of the sequences), then random rotation and RC with p=0.5
 
 The truth table gives, for every sequence, the original (database) coordinate of
@@ -27,9 +28,12 @@ from panthous.seqio import Record, read_fasta, revcomp, rotate, write_fasta  # n
 def partial(seq, rng):
     L = len(seq)
     segs = []
+    budget = int(0.25 * L)               # at most a quarter of the genome is inverted
     for _ in range(rng.randint(1, 5)):
         for _try in range(100):
             ln = rng.randint(200, 3000)
+            if sum(y - x for x, y in segs) + ln > budget:
+                continue
             a = rng.randrange(0, L - ln)
             b = a + ln
             if all(b <= x or a >= y for x, y in segs):

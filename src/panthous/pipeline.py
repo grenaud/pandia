@@ -16,7 +16,7 @@ from . import __version__
 from .gam import AlnSummary, aligned_pairs, summarize
 from .graph import Graph, PathIndex, input_to_path, locate, parse_gfa, path_to_input, project
 from .graph import relative_strand as graph_relative_strand
-from .kmers import KmerProfile, auto_k, conserved_origin, distance_matrix, frame_offset
+from .kmers import KmerProfile, auto_k, conserved_origin, distance_matrix, frame_offset, longest_flag_run, strand_window_flags
 from .kmers import relative_strand as kmer_strand
 from .seqio import Record, read_fasta, revcomp, rotate, vg_safe, write_fasta
 from .tree import ladder_order
@@ -44,6 +44,7 @@ class Options:
     min_identity: float = 0.5
     keep_work: bool = False
     conserved_origin: bool = True        # put the graph's circular junction in a conserved region
+    snap_max: int = 100                  # max bp the start may move in ref:/motif: modes
     snap: bool = True                    # move the start to the nearest node shared by all sequences
     output_order: str = "input"          # input | tree
     workdir: Optional[str] = None
@@ -112,12 +113,10 @@ class Panthous:
             if not self.o.keep_work and not self.o.workdir:
                 shutil.rmtree(work, ignore_errors=True)
 
+        outseqs = [_output_seq(r.seq, s) for r, s in zip(recs, res)]
+        self._flag_inversions(outseqs, res)
         out_idx = order if self.o.output_order == "tree" else list(range(len(recs)))
-        out = []
-        for i in out_idx:
-            r, s = recs[i], res[i]
-            seq = rotate(r.seq, s.cut) if s.strand == "+" else rotate(revcomp(r.seq), len(r.seq) - 1 - s.cut)
-            out.append(Record(r.name, r.description, seq))
+        out = [Record(recs[i].name, recs[i].description, outseqs[i]) for i in out_idx]
         write_fasta(os.path.join(outdir, "rotated.fasta"), out)
         self._report(res, outdir, time.time() - t0)
         return res
@@ -200,6 +199,10 @@ class Panthous:
                 continue
             res[i].identity = best.identity
             res[i].aligned_frac = best.aligned / max(best.qlen, 1)
+            if res[i].aligned_frac < 0.9:
+                res[i].note = f"partial alignment ({100 * res[i].aligned_frac:.1f}% aligned)"
+                log.warning("%s: only %.1f%% of the sequence aligned to the graph", r.name,
+                            100 * res[i].aligned_frac)
             hv = os.path.join(work, f"g{step}.hash.vg")
             vg.augment(g, best_gam, hv)
             ng = os.path.join(work, f"g{step}.vg")
@@ -383,10 +386,22 @@ class Panthous:
             raise ValueError(f"unknown --start mode {mode}")
 
         self.snap_bp = 0
+        good = [ids[i] for i in placed if not (res[i].aligned_frac == res[i].aligned_frac
+                                               and res[i].aligned_frac < 0.9)] or [ids[i] for i in placed]
         if self.o.snap and mode != "anchor":
-            cB, self.snap_bp = self._snap(G, [ids[i] for i in placed], B, cB)
-            if self.snap_bp:
-                log.info("start moved %d bp to the nearest node shared by the most sequences", self.snap_bp)
+            limit = None if mode == "seed" else self.o.snap_max
+            ncB, moved = self._snap(G, good, B, cB)
+            if limit is not None and moved > limit:
+                log.warning("start not moved: the nearest node shared by the most sequences is %d bp away "
+                            "(> %d); some sequences may lack the start region", moved, limit)
+            else:
+                cB, self.snap_bp = ncB, moved
+                if moved > 500:
+                    log.warning("start moved %d bp to the nearest node shared by the most sequences", moved)
+                elif moved:
+                    log.info("start moved %d bp to the nearest node shared by the most sequences", moved)
+        # orientation of the backbone's output relative to the backbone's input
+        bframe = _mul(frame, loc[bi][0])
         Bp = profiles[bi]
         for i in range(len(recs)):
             r = res[i]
@@ -404,21 +419,62 @@ class Panthous:
                     r.cut = path_to_input(pr.pos, ls, rr, L)
                     r.extrapolated_bp = pr.extrapolated
                     r.shared_bp = pr.shared_bp
-                    r.inversion_bp = pr.inversion_bp
-                    if pr.inversion_bp >= max(200, 0.02 * L):
+                    if pr.extrapolated > 200:
                         r.note = (r.note + "; " if r.note else "") + \
-                            f"possible partial inversion ({pr.inversion_bp} bp in minority orientation)"
-            if not r.placed:
-                # fall back to k-mer orientation relative to the backbone; no rotation
-                st, cis, trans = kmer_strand(Bp, profiles[i])
-                r.strand = _mul(st, frame)
-                r.cut = 0 if r.strand == "+" else len(recs[i].seq) - 1
+                            f"start extrapolated over {pr.extrapolated} bp (start region not shared)"
             st, cis, trans = kmer_strand(Bp, profiles[i])
             r.kmer_cis, r.kmer_trans = cis, trans
-            # k-mer strand compares input orientations; output strand of the backbone is `frame`
-            expected = _mul(r.strand, frame)
-            if max(cis, trans) >= 20 and max(cis, trans) >= 2 * max(min(cis, trans), 1):
-                r.kmer_agrees = "yes" if st == expected else "NO"
+            if r.placed:
+                # k-mer strand compares input orientations; the backbone's output is bframe vs its input
+                if max(cis, trans) >= 20 and max(cis, trans) >= 2 * max(min(cis, trans), 1):
+                    r.kmer_agrees = "yes" if st == _mul(r.strand, bframe) else "NO"
+        # unplaced sequences: orient and rotate by k-mer voting against the closest placed output
+        outs = {i: _output_seq(recs[i].seq, res[i]) for i in range(len(recs)) if res[i].placed}
+        for i in range(len(recs)):
+            r = res[i]
+            if r.placed:
+                continue
+            cands = sorted(outs, key=lambda j: (self.D[i, j], j))
+            fo = None
+            for j in cands[:3]:
+                fo = frame_offset(vg_safe(outs[j]), vg_safe(recs[i].seq), k=15) or \
+                    frame_offset(vg_safe(outs[j]), vg_safe(recs[i].seq), k=11, min_votes=10)
+                if fo:
+                    break
+            L = len(recs[i].seq)
+            if fo:
+                strand, q0, _ = fo
+                r.strand = strand
+                r.cut = q0 if strand == "+" else L - 1 - q0
+                r.note = (r.note + "; " if r.note else "") + "rotated by k-mer voting only (low confidence)"
+            else:
+                st, _, _ = kmer_strand(Bp, profiles[i])
+                r.strand = _mul(st, bframe)
+                r.cut = 0 if r.strand == "+" else L - 1
+                r.note = (r.note + "; " if r.note else "") + "not rotated (no k-mer evidence)"
+
+    def _flag_inversions(self, outseqs: List[str], res: List["SeqResult"], n_rel: int = 4) -> None:
+        """Flag stretches of a sequence whose k-mers match most of its closest relatives on
+        the opposite strand (partially reverse-complemented records). A window is flagged
+        only if it is opposite-strand for a majority of the relatives with evidence there,
+        so a sequence is not flagged because one of its relatives carries the inversion."""
+        n = len(outseqs)
+        if n < 2:
+            return
+        for i in range(n):
+            nbs = [j for j in sorted(range(n), key=lambda j: (self.D[i, j], j)) if j != i][:n_rel]
+            fl = [f for f in (strand_window_flags(outseqs[i], outseqs[j]) for j in nbs) if f is not None]
+            if not fl:
+                continue
+            F = np.vstack(fl)
+            opp = (F == 1).sum(axis=0)
+            same = (F == -1).sum(axis=0)
+            flags = (opp > same) & (opp >= max(1, (len(fl) + 1) // 2))
+            best = longest_flag_run(flags, len(outseqs[i]))
+            res[i].inversion_bp = best
+            if best >= max(500, 0.03 * len(outseqs[i])):
+                res[i].note = (res[i].note + "; " if res[i].note else "") + \
+                    f"possible partial inversion (~{best} bp on the opposite strand of its closest relatives)"
 
     def _coverage(self, G: Graph, names: List[str], B: PathIndex) -> Dict[int, int]:
         """For each node visited once by the backbone: number of placed paths that also
@@ -518,6 +574,10 @@ class Panthous:
             json.dump(meta, fh, indent=1, default=str)
 
 
+def _output_seq(seq: str, r: "SeqResult") -> str:
+    return rotate(seq, r.cut) if r.strand == "+" else rotate(revcomp(seq), len(seq) - 1 - r.cut)
+
+
 def _better(a: AlnSummary, b: AlnSummary) -> bool:
     if a.mapped != b.mapped:
         return a.mapped
@@ -537,7 +597,9 @@ def _fmt(v) -> str:
 
 
 def _rename_newick(root, names: List[str]) -> str:
+    import sys
     from .tree import Node, _nwk_label
+    sys.setrecursionlimit(max(sys.getrecursionlimit(), 20 * len(names) + 1000))
 
     def rec(n: Node) -> str:
         if n.is_leaf:

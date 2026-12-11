@@ -136,3 +136,54 @@ def test_project_extrapolates_over_missing_node():
     pr = project(B, 12, S, nl)          # inside node 2, 3 bp after node 1's last base
     assert pr.strand == "+"
     assert pr.extrapolated == 3 and pr.pos == (9 + 3) % S.length
+
+
+# ---------------------------------------------------------------- regressions from review
+from panthous.kmers import frame_offset, minority_strand_run  # noqa: E402
+from panthous.tree import _nwk_label, neighbor_joining as _nj  # noqa: E402
+
+
+@pytest.mark.parametrize("indel_at", [500, 3000, 6000, 9000])
+@pytest.mark.parametrize("strand", ["+", "-"])
+def test_frame_offset_with_large_indel(indel_at, strand):
+    s = rseq(12000, 21)
+    t = mutate(s, 0.03, 22)
+    t = t[:indel_at] + rseq(400, 23) + t[indel_at:]          # 400 bp insertion in q
+    # homologous base of frame position 0 is t[0]
+    q = rotate(t, 5000)
+    true_q0 = (0 - 5000) % len(t)
+    if strand == "-":
+        q = revcomp(q)
+    st, q0, _ = frame_offset(s, q, 15)
+    assert st == strand
+    assert q0 == true_q0          # index in q (+) or in revcomp(q) (-)
+
+
+def test_locate_tolerates_iupac_resolution():
+    s = rseq(3000, 31)
+    s_amb = s[:1000] + "R" + s[1001:2000] + "Y" + s[2001:]
+    path = rotate(s, 1234)
+    path = path[:10] + ("A" if path[10] != "A" else "C") + path[11:]   # one extra vg-made mismatch
+    st, rr = locate(path, s_amb)
+    assert (st, rr) == ("+", 1234)
+
+
+def test_minority_strand_run_detects_partial_inversion():
+    s = rseq(16000, 41)
+    t = mutate(s, 0.02, 42)
+    t_inv = t[:5000] + revcomp(t[5000:7000]) + t[7000:]
+    run = minority_strand_run(t_inv, s, k=15)
+    assert 1500 <= run <= 2600
+    assert minority_strand_run(t, s, k=15) == 0
+
+
+def test_nj_negative_branch_goes_to_sister():
+    D = np.array([[0, 1, 5, 5], [1, 0, 6, 6], [5, 6, 0, 2], [5, 6, 2, 0]], float) * 1.0
+    D[0, 2] = D[2, 0] = 0.5          # non-additive: forces a negative estimate
+    adj = _nj(D, list("abcd"))
+    for v, nbrs in adj.items():
+        assert all(w >= 0 for _, w in nbrs)
+
+
+def test_newick_escape():
+    assert _nwk_label("it's x") == "'it''s x'"

@@ -34,10 +34,14 @@ class Node:
 
     def height(self) -> float:
         """Longest distance from this node down to one of its leaves."""
+        if "_h" in self.__dict__:
+            return self.__dict__["_h"]
         return 0.0 if self.is_leaf else max(c.length + c.height() for c in self.children)
 
     def mean_depth(self) -> float:
         """Mean distance from this node down to its leaves."""
+        if "_m" in self.__dict__:
+            return self.__dict__["_m"]
         if self.is_leaf:
             return 0.0
         tot, n = 0.0, 0
@@ -61,7 +65,9 @@ class Node:
 
 def _nwk_label(s: Optional[str]) -> str:
     s = s or ""
-    return f"'{s}'" if any(c in s for c in " ():;,[]'") else s
+    if any(c in s for c in " ():;,[]'"):
+        return "'" + s.replace("'", "''") + "'"
+    return s
 
 
 # ---------------------------------------------------------------- neighbor joining
@@ -97,7 +103,10 @@ def neighbor_joining(D: np.ndarray, names: Sequence[str]) -> Dict[int, List[Tupl
         dij = sub[a, b]
         li = 0.5 * dij + (r[a] - r[b]) / (2 * (m - 2))
         lj = dij - li
-        li, lj = max(li, 0.0), max(lj, 0.0)
+        if li < 0:                      # move the negative length to the sister branch
+            li, lj = 0.0, max(dij, 0.0)
+        elif lj < 0:
+            li, lj = max(dij, 0.0), 0.0
         u = next_id
         next_id += 1
         adj[u] = [(i, li), (j, lj)]
@@ -179,6 +188,7 @@ def ladderize(node: Node, mode: str = "branch") -> Node:
     """
     for c in node.children:
         ladderize(c, mode)
+    _cache_stats(node)
 
     def key(c: Node):
         if mode == "branch":
@@ -195,8 +205,18 @@ def ladderize(node: Node, mode: str = "branch") -> Node:
     return node
 
 
+def _cache_stats(node: Node) -> None:
+    """Store height and mean depth on the node (children already cached)."""
+    node.__dict__.pop("_h", None)
+    node.__dict__.pop("_m", None)
+    node.__dict__["_h"] = node.height()
+    node.__dict__["_m"] = node.mean_depth()
+
+
 def ladder_order(D: np.ndarray, names: Sequence[str], mode: str = "branch") -> Tuple[List[str], Node]:
     """NJ tree -> midpoint root -> ladderize -> left-to-right leaf order."""
+    import sys
+    sys.setrecursionlimit(max(sys.getrecursionlimit(), 20 * len(names) + 1000))
     adj = neighbor_joining(D, names)
     root = midpoint_root(adj, names)
     ladderize(root, mode)

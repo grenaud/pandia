@@ -86,33 +86,47 @@ def locate(path_seq: str, original: str, probe: int = 32) -> Tuple[str, int]:
     """Find (strand, r) such that path_seq is a rotation of original (strand '+')
     or of its reverse complement (strand '-'): path_seq[i] == X[(i + r) % L].
 
-    Positions that are not A/C/G/T in the original are ignored (vg replaces
-    N/IUPAC codes with reference bases during augmentation)."""
+    vg replaces N/IUPAC codes by graph bases during augmentation and may resolve
+    ambiguous positions next to variants differently, so the match is scored by
+    mismatches at A/C/G/T positions of the input and the best candidate is accepted
+    if it has few mismatches."""
     L = len(original)
     if len(path_seq) != L:
         raise ValueError(f"path length {len(path_seq)} != input length {L}")
-    P = np.frombuffer(path_seq.upper().encode(), dtype=np.uint8)
+    P = path_seq.upper()
+    Pa = np.frombuffer(P.encode(), dtype=np.uint8)
+    doubledP = P + P[: probe - 1]
+    n_amb = sum(1 for c in original.upper() if c not in "ACGT")
+    tol = max(3 * n_amb + 2, int(0.0005 * L))
+    best = None
     for strand, X in (("+", vg_safe(original)), ("-", vg_safe(revcomp(original)))):
         Xa = np.frombuffer(X.encode(), dtype=np.uint8)
         valid = Xa != ord("N")
-        doubled = X + X[: probe - 1]
+        seen = set()
         tried = 0
-        for i0 in range(0, max(L - probe, 1), max(L // 50, 1)):
-            w = path_seq[i0:i0 + probe].upper()
+        for j0 in range(0, max(L - probe, 1), max(L // 64, 1)):
+            w = X[j0:j0 + probe]
             if "N" in w or len(w) < min(probe, L):
                 continue
             tried += 1
-            h = doubled.find(w)
+            h = doubledP.find(w)
             while h != -1:
-                r = (h - i0) % L
-                rolled = np.roll(Xa, -r)
-                vr = np.roll(valid, -r)
-                if np.all((rolled == P) | ~vr):
-                    return strand, r
-                h = doubled.find(w, h + 1)
-            if tried >= 8:
+                # path position h holds X[j0]  ->  path[i] = X[(i + r) % L] with r = j0 - h
+                r = (j0 - h) % L
+                if r not in seen:
+                    seen.add(r)
+                    mm = int(np.count_nonzero((np.roll(Xa, -r) != Pa) & np.roll(valid, -r)))
+                    if best is None or mm < best[0]:
+                        best = (mm, strand, r)
+                    if mm == 0:
+                        return strand, r
+                h = doubledP.find(w, h + 1)
+            if tried >= 16:
                 break
-    raise ValueError("path is not a rotation of the input or its reverse complement")
+    if best is not None and best[0] <= tol:
+        return best[1], best[2]
+    raise ValueError("path is not a rotation of the input or its reverse complement"
+                     + (f" (best candidate: {best[0]} mismatches)" if best else ""))
 
 
 def path_to_input(pos: int, strand: str, r: int, L: int) -> int:
@@ -153,17 +167,22 @@ def relative_strand(B: PathIndex, S: PathIndex, node_len: Dict[int, int]) -> Tup
 
 
 def _longest_minority_run(B: PathIndex, S: PathIndex, node_len: Dict[int, int], g: str) -> int:
-    best = cur = 0
+    items = []
     for nid, o in S.steps:
         i = B.once.get(nid)
         if i is None or nid not in S.once:
             continue
-        same = B.steps[i][1] == o
-        if same != (g == "+"):
-            cur += node_len[nid]
-            best = max(best, cur)
-        else:
-            cur = 0
+        items.append(((B.steps[i][1] == o) != (g == "+"), node_len[nid]))
+    if not items or not any(m for m, _ in items):
+        return 0
+    if all(m for m, _ in items):
+        return sum(l for _, l in items)
+    k = next(x for x, (m, _) in enumerate(items) if not m)
+    items = items[k:] + items[:k]          # start at a majority node: no run crosses the start
+    best = cur = 0
+    for m, l in items:
+        cur = cur + l if m else 0
+        best = max(best, cur)
     return best
 
 

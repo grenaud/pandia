@@ -27,6 +27,7 @@ class VG:
     def __init__(self, binary: Optional[str] = None, threads: int = 1):
         self.bin = find_vg(binary)
         self.threads = max(1, int(threads))
+        self.snarl_limit = 200
         self.timings: Dict[str, float] = {}
 
     def version(self) -> str:
@@ -63,7 +64,9 @@ class VG:
         index and minimizer+zipcode index."""
         gbz, dist, mn, zp = prefix + ".gbz", prefix + ".dist", prefix + ".min", prefix + ".zip"
         self.run(["gbwt", "-x", graph, "-E", "--gbz-format", "-g", gbz], None, "gbwt")
-        self.run(["index", "-j", dist, gbz], None, "distindex")
+        # oversized snarls (divergent regions) get hub labeling instead of full distance
+        # tables: same alignments, ~10x faster and smaller on divergent graphs
+        self.run(["index", "--snarl-limit", self.snarl_limit, "-j", dist, gbz], None, "distindex")
         self.minimizer(gbz, dist, prefix, k, w)
         return {"gbz": gbz, "dist": dist, "min": mn, "zip": zp}
 
