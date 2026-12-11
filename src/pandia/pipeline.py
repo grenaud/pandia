@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import shutil
 import tempfile
@@ -44,6 +45,7 @@ class Options:
     min_identity: float = 0.5
     keep_work: bool = False
     conserved_origin: bool = True        # put the graph's circular junction in a conserved region
+    batch: str = "auto"                  # sequences per index build: auto or an integer
     snap_max: int = 100                  # max bp the start may move in ref:/motif: modes
     snap: bool = True                    # move the start to the nearest node shared by all sequences
     output_order: str = "input"          # input | tree
@@ -179,47 +181,78 @@ class Pandia:
         res[seed].identity, res[seed].aligned_frac, res[seed].passes = 1.0, 1.0, 0
         log.info("seed: %s (%d bp)", recs[seed].name, len(recs[seed].seq))
 
-        for step, i in enumerate(order[1:], 1):
-            r, sid = recs[i], ids[i]
-            q = vg_safe(r.seq)
-            if self.o.prerotate != "never":
-                q = self._kmer_frame(i, q)
-            prefix = os.path.join(work, f"idx{step}")
+        rest = order[1:]
+        pos = 0
+        rnd = 0
+        n_total = len(rest)
+        while pos < n_total:
+            rnd += 1
+            bsz = self._batch_size(len(self.frames))
+            batch = rest[pos:pos + bsz]
+            pos += len(batch)
+            prefix = os.path.join(work, f"idx{rnd}")
             idx = vg.index_for_giraffe(g, prefix, self.o.min_k, self.o.min_w)
-            best_gam, best, passes, used_k, best_q = self._align(q, sid, idx, g, work, step, prefix)
-            res[i].passes = passes
-            res[i].min_k = used_k
-            if best is None or not best.mapped or best.identity < self.o.min_identity:
-                res[i].note = "unplaced: no usable alignment"
-                if best is not None:
-                    res[i].identity = best.identity
-                log.warning("%s could not be aligned to the graph (identity %.3f); left unplaced",
-                            r.name, best.identity if best else 0.0)
-                self._cleanup(prefix)
-                continue
-            res[i].identity = best.identity
-            res[i].aligned_frac = best.aligned / max(best.qlen, 1)
-            if res[i].aligned_frac < 0.9:
-                res[i].note = f"partial alignment ({100 * res[i].aligned_frac:.1f}% aligned)"
-                log.warning("%s: only %.1f%% of the sequence aligned to the graph", r.name,
-                            100 * res[i].aligned_frac)
-            hv = os.path.join(work, f"g{step}.hash.vg")
-            vg.augment(g, best_gam, hv)
-            ng = os.path.join(work, f"g{step}.vg")
-            vg.chop(hv, ng)
-            for f in (hv, g):
-                if os.path.exists(f):
-                    os.remove(f)
-            g = ng
+            queries = {}
+            for i in batch:
+                q = vg_safe(recs[i].seq)
+                if self.o.prerotate != "never":
+                    q = self._kmer_frame(i, q)
+                queries[ids[i]] = q
+            chosen = self._align_batch(queries, idx, g, work, rnd, prefix)
+            keep = []
+            for i in batch:
+                sid = ids[i]
+                best, rec, qq, passes, used_k = chosen[sid]
+                res[i].passes, res[i].min_k = passes, used_k
+                if best is None or not best.mapped or best.identity < self.o.min_identity:
+                    res[i].note = "unplaced: no usable alignment"
+                    if best is not None:
+                        res[i].identity = best.identity
+                    log.warning("%s could not be aligned to the graph (identity %.3f); left unplaced",
+                                recs[i].name, best.identity if best else 0.0)
+                    continue
+                res[i].identity = best.identity
+                res[i].aligned_frac = best.aligned / max(best.qlen, 1)
+                if res[i].aligned_frac < 0.9:
+                    res[i].note = f"partial alignment ({100 * res[i].aligned_frac:.1f}% aligned)"
+                    log.warning("%s: only %.1f%% of the sequence aligned to the graph", recs[i].name,
+                                100 * res[i].aligned_frac)
+                keep.append((i, rec, qq))
+            if keep:
+                js = os.path.join(work, f"batch{rnd}.json")
+                with open(js, "w") as fh:
+                    for _, rec, _ in keep:
+                        fh.write(json.dumps(rec) + "\n")
+                gam = os.path.join(work, f"batch{rnd}.gam")
+                vg.run(["view", "-J", "-a", "-G", js], gam, "view")
+                hv = os.path.join(work, f"g{rnd}.hash.vg")
+                vg.augment(g, gam, hv)
+                ng = os.path.join(work, f"g{rnd}.vg")
+                vg.chop(hv, ng)
+                for f in (hv, g, js, gam):
+                    if os.path.exists(f):
+                        os.remove(f)
+                g = ng
+                for i, _, qq in keep:
+                    res[i].placed = True
+                    self.frames[i] = qq
             self._cleanup(prefix)
-            res[i].placed = True
-            self.frames[i] = best_q
             for f in os.listdir(work):
-                if f.startswith(sid + "."):
+                if f.startswith("q") and (f.endswith(".fa") or f.endswith(".gam")):
                     os.remove(os.path.join(work, f))
-            log.info("[%d/%d] %s: identity %.3f, aligned %.1f%%, passes %d",
-                     step, len(order) - 1, r.name, best.identity, 100 * res[i].aligned_frac, passes)
+            for i in batch:
+                log.info("[%d/%d] %s: identity %.3f, aligned %.1f%%, passes %d%s", pos - len(batch) + batch.index(i) + 1,
+                         n_total, recs[i].name, res[i].identity if res[i].identity == res[i].identity else 0.0,
+                         100 * (res[i].aligned_frac if res[i].aligned_frac == res[i].aligned_frac else 0.0),
+                         res[i].passes, f" (batch of {len(batch)})" if len(batch) > 1 else "")
         return g
+
+    def _batch_size(self, n_placed: int) -> int:
+        """Sequences aligned against one index build. Index construction cost grows with
+        the number of embedded paths, so larger graphs use larger batches."""
+        if self.o.batch != "auto":
+            return max(1, int(self.o.batch))
+        return max(1, min(8, int(math.sqrt(n_placed) / 1.5)))
 
     def _cleanup(self, prefix: str) -> None:
         d = os.path.dirname(prefix)
@@ -231,16 +264,20 @@ class Pandia:
                 except OSError:
                     pass
 
-    def _giraffe(self, idx, q, sid, work, tag, preset=None) -> Tuple[str, Optional[AlnSummary], Optional[dict]]:
-        fa = os.path.join(work, f"{sid}.{tag}.fa")
-        self._write_query(fa, sid, q)
-        gam = os.path.join(work, f"{sid}.{tag}.gam")
+    def _giraffe(self, idx, queries: Dict[str, str], work: str, tag: str, preset=None) -> Dict[str, Tuple[AlnSummary, dict]]:
+        """Align several queries in one giraffe call. Returns {name: (summary, record)}."""
+        fa = os.path.join(work, f"q{tag}.fa")
+        with open(fa, "w") as fh:
+            for n, q in queries.items():
+                fh.write(f">{n}\n{q}\n")
+        gam = os.path.join(work, f"q{tag}.gam")
         self.vg.giraffe(idx, fa, gam, preset or self.o.preset)
-        recs = list(self.vg.gam_records(gam))
-        if not recs:
-            return gam, None, None
-        rec = recs[0]
-        return gam, summarize(rec, len(q)), rec
+        out: Dict[str, Tuple[AlnSummary, dict]] = {}
+        for rec in self.vg.gam_records(gam):
+            n = rec.get("name")
+            if n in queries and n not in out:          # first (primary) record per query
+                out[n] = (summarize(rec, len(queries[n])), rec)
+        return out
 
     def _kmer_frame(self, i: int, q: str) -> str:
         """Orient/rotate q into the graph frame using its closest placed sequence."""
@@ -254,57 +291,64 @@ class Pandia:
         strand, q0, _ = fo
         return rotate(q, q0) if strand == "+" else rotate(revcomp(q), q0)
 
-    def _align(self, q, sid, idx, g, work, step, prefix):
-        """Align q to the graph. If the alignment is soft-clipped (e.g. it stops at the
-        circular junction), rotate q so that it starts at the seed origin according to
-        the alignment and realign. If it is still poor, retry with smaller minimizers.
-        Returns (gam, summary, passes, minimizer_k, query_used)."""
+    def _align_batch(self, queries: Dict[str, str], idx, g, work, rnd, prefix):
+        """Align a batch of queries to the current graph. Clipped alignments (e.g. stopping
+        at the circular junction) are realigned after rotating the query to the seed origin;
+        poor ones are retried with smaller minimizers.
+        Returns {name: (summary, record, query_used, passes, minimizer_k)}."""
         o = self.o
-        thr = max(o.clip_bp, int(o.clip_frac * len(q)))
-        passes = 0
-        best = None  # (gam, summary, query, k)
+        best: Dict[str, list] = {n: [None, None, q, 0, o.min_k] for n, q in queries.items()}
 
-        def consider(gam, s, qq, k):
-            nonlocal best
-            if s is not None and (best is None or _better(s, best[1])):
-                best = (gam, s, qq, k)
+        def consider(n, s, rec, q, k):
+            b = best[n]
+            b[3] += 1
+            if s is not None and (b[0] is None or _better(s, b[0])):
+                b[0], b[1], b[2], b[4] = s, rec, q, k
 
-        def poor(s):
-            return s is None or not s.mapped or s.identity < o.min_identity or \
-                s.aligned < 0.9 * s.qlen
+        def poor(s, qlen):
+            return s is None or not s.mapped or s.identity < o.min_identity or s.aligned < 0.9 * qlen
 
-        ix = idx
-        k = o.min_k
+        G = None
+        ix, k = idx, o.min_k
+        todo = dict(queries)
         for attempt in range(2):
             if attempt == 1:
-                if best is not None and not poor(best[1]):
+                todo = {n: (best[n][2] if best[n][0] is not None and best[n][0].mapped else queries[n])
+                        for n in queries if poor(best[n][0], len(queries[n]))}
+                if not todo:
                     break
                 k, w = o.retry_k
                 kp = prefix + f"_k{k}"
                 self.vg.minimizer(idx["gbz"], idx["dist"], kp, k, w)
                 ix = dict(idx, min=kp + ".min", zip=kp + ".zip")
-                q = best[2] if best is not None and best[1].mapped else q
-            gam, s, rec = self._giraffe(ix, q, sid, work, f"p{attempt}a")
-            passes += 1
-            consider(gam, s, q, k)
-            need2 = o.prerotate == "always" or (o.prerotate == "auto" and s is not None and s.mapped
-                                                  and s.clipped > thr)
-            if need2 and rec is not None and s.mapped:
-                q2 = self._prerotate(rec, q, g, sid, work)
-                if q2 is not None and q2 != q:
-                    gam2, s2, _ = self._giraffe(ix, q2, sid, work, f"p{attempt}b")
-                    passes += 1
-                    consider(gam2, s2, q2, k)
-        if best is None:
-            return None, None, passes, k, q
-        return best[0], best[1], passes, best[3], best[2]
+            got = self._giraffe(ix, todo, work, f"{rnd}_{attempt}a")
+            for n, q in todo.items():
+                s, rec = got.get(n, (None, None))
+                consider(n, s, rec, q, k)
+            second = {}
+            for n, q in todo.items():
+                s, rec = got.get(n, (None, None))
+                thr = max(o.clip_bp, int(o.clip_frac * len(q)))
+                need = o.prerotate == "always" or (o.prerotate == "auto" and s is not None and s.mapped
+                                                   and s.clipped > thr)
+                if need and rec is not None and s.mapped:
+                    if G is None:
+                        gfa = os.path.join(work, "cur.gfa")
+                        self.vg.to_gfa(g, gfa)
+                        G = parse_gfa(gfa, only={self._seed_id})
+                        os.remove(gfa)
+                    q2 = self._prerotate(rec, q, G)
+                    if q2 is not None and q2 != q:
+                        second[n] = q2
+            if second:
+                got2 = self._giraffe(ix, second, work, f"{rnd}_{attempt}b")
+                for n, q2 in second.items():
+                    s2, rec2 = got2.get(n, (None, None))
+                    consider(n, s2, rec2, q2, k)
+        return {n: tuple(v) for n, v in best.items()}
 
-    def _prerotate(self, rec: dict, q: str, g: str, sid: str, work: str) -> Optional[str]:
+    def _prerotate(self, rec: dict, q: str, G: Graph) -> Optional[str]:
         """Rotate/orient q so that its first base aligns to the start of the seed path."""
-        gfa = os.path.join(work, "cur.gfa")
-        self.vg.to_gfa(g, gfa)
-        G = parse_gfa(gfa)
-        os.remove(gfa)
         B = G.paths[self._seed_id]
         nl = G.node_len
         LB, Lq = B.length, len(q)
@@ -528,7 +572,7 @@ class Pandia:
         prefix = os.path.join(work, "motif_idx")
         idx = self.vg.index_for_giraffe(graph_file, prefix, min(self.o.retry_k[0], 15), 3)
         preset = self.o.preset if len(m) >= 1000 else "default"
-        _, s, rec = self._giraffe(idx, m, "motif", work, "m", preset)
+        s, rec = self._giraffe(idx, {"motif": m}, work, "motif", preset).get("motif", (None, None))
         if s is None or not s.mapped:
             raise ValueError("motif does not align to the graph")
         nl = G.node_len

@@ -40,6 +40,9 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--preset", default="r10", help="giraffe parameter preset (default r10)")
     a.add_argument("--prerotate", choices=["auto", "always", "never"], default="auto")
     a.add_argument("--min-identity", type=float, default=0.5)
+    a.add_argument("--batch", default="auto",
+                   help="sequences aligned per graph index build: 'auto' (grows with the graph, "
+                        "up to 8) or an integer; 1 = strictly sequential")
     o = p.add_argument_group("output")
     o.add_argument("--output-order", choices=["input", "tree"], default="input")
     o.add_argument("--keep-work", action="store_true", help="keep intermediate vg files")
@@ -55,7 +58,7 @@ def main(argv=None) -> int:
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     opts = Options(threads=a.threads, vg=a.vg, k=a.kmer, sketch=a.sketch, ladder=a.ladder, order=a.order,
                    start=a.start, min_k=a.min_k, min_w=a.min_w, preset=a.preset, prerotate=a.prerotate,
-                   min_identity=a.min_identity, keep_work=a.keep_work, snap=not a.no_snap, output_order=a.output_order,
+                   min_identity=a.min_identity, keep_work=a.keep_work, snap=not a.no_snap, batch=a.batch, output_order=a.output_order,
                    workdir=a.workdir)
     res = Pandia(opts).run(a.fasta, a.outdir)
     n_unplaced = sum(not r.placed for r in res)
