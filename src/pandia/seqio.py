@@ -72,6 +72,28 @@ def write_fasta(path: str, records: Iterable[Record], width: int = 70) -> None:
                 fh.write(s + "\n")
 
 
+_IUPAC = {"R": "AG", "Y": "CT", "S": "CG", "W": "AT", "K": "GT", "M": "AC", "B": "CGT",
+          "D": "AGT", "H": "ACT", "V": "ACG", "N": "ACGT"}
+
+
+def graph_seq(seq: str) -> str:
+    """Sequence used to build/align the graph: ambiguity codes (N included) are replaced by a
+    compatible base chosen deterministically from the position. vg drops or splits N runs,
+    which breaks the one-to-one correspondence between a path and its input; the output is
+    always cut from the original sequence, so the substituted bases never reach the user."""
+    s = seq.upper()
+    if all(c in "ACGT" for c in s):
+        return s
+    out = []
+    for i, c in enumerate(s):
+        if c in "ACGT":
+            out.append(c)
+        else:
+            opts = _IUPAC.get(c, "ACGT")
+            out.append(opts[(i * 2654435761 >> 7) % len(opts)])
+    return "".join(out)
+
+
 def vg_safe(seq: str) -> str:
     """Uppercase and turn every non-ACGT character into N (vg is happiest with ACGTN)."""
     s = seq.upper()

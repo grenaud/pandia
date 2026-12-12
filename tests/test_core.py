@@ -187,3 +187,13 @@ def test_nj_negative_branch_goes_to_sister():
 
 def test_newick_escape():
     assert _nwk_label("it's x") == "'it''s x'"
+
+
+def test_graph_seq_resolves_ambiguity_compatibly():
+    from pandia.seqio import graph_seq, _IUPAC
+    s = "ACGTNNNNRYSWKMBDHVacgtn"
+    g = graph_seq(s)
+    assert len(g) == len(s) and set(g) <= set("ACGT")
+    for a, b in zip(s.upper(), g):
+        assert b == a if a in "ACGT" else b in _IUPAC[a]
+    assert graph_seq("ACGT") == "ACGT"

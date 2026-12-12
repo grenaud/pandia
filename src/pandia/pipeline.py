@@ -19,7 +19,7 @@ from .graph import Graph, PathIndex, input_to_path, locate, parse_gfa, path_to_i
 from .graph import relative_strand as graph_relative_strand
 from .kmers import KmerProfile, auto_k, conserved_origin, distance_matrix, frame_offset, longest_flag_run, strand_window_flags
 from .kmers import relative_strand as kmer_strand
-from .seqio import Record, read_fasta, revcomp, rotate, vg_safe, write_fasta
+from .seqio import Record, graph_seq, read_fasta, revcomp, rotate, vg_safe, write_fasta
 from .tree import ladder_order
 from .vg import VG, VGError
 
@@ -165,7 +165,7 @@ class Pandia:
         sid = ids[seed]
         self._seed_id = sid
         fa = os.path.join(work, f"{sid}.fa")
-        seed_seq = vg_safe(recs[seed].seq)
+        seed_seq = graph_seq(recs[seed].seq)
         if self.o.conserved_origin and self.profiles and not self.profiles[0].sketch:
             org = conserved_origin(seed_seq, [p for j, p in enumerate(self.profiles) if j != seed], self.kmer_k)
             seed_seq = rotate(seed_seq, org)
@@ -181,20 +181,31 @@ class Pandia:
         res[seed].identity, res[seed].aligned_frac, res[seed].passes = 1.0, 1.0, 0
         log.info("seed: %s (%d bp)", recs[seed].name, len(recs[seed].seq))
 
-        rest = order[1:]
+        rest = list(order[1:])
         pos = 0
         rnd = 0
         n_total = len(rest)
-        while pos < n_total:
+        deferred = set()
+        done = 0
+        while pos < len(rest):
             rnd += 1
             bsz = self._batch_size(len(self.frames))
-            batch = rest[pos:pos + bsz]
-            pos += len(batch)
+            batch = []
+            while pos < len(rest) and len(batch) < bsz:
+                i = rest[pos]
+                if batch:
+                    # close the batch if i is closer to a member of it than to anything
+                    # already in the graph: that relative must be in the graph first
+                    dp = min(self.D[i, j] for j in self.frames)
+                    if min(self.D[i, j] for j in batch) < dp:
+                        break
+                batch.append(i)
+                pos += 1
             prefix = os.path.join(work, f"idx{rnd}")
             idx = vg.index_for_giraffe(g, prefix, self.o.min_k, self.o.min_w)
             queries = {}
             for i in batch:
-                q = vg_safe(recs[i].seq)
+                q = graph_seq(recs[i].seq)
                 if self.o.prerotate != "never":
                     q = self._kmer_frame(i, q)
                 queries[ids[i]] = q
@@ -213,6 +224,14 @@ class Pandia:
                     continue
                 res[i].identity = best.identity
                 res[i].aligned_frac = best.aligned / max(best.qlen, 1)
+                if res[i].aligned_frac < 0.9 and len(batch) > 1 and i not in deferred:
+                    # its closest relative may be in this same batch: retry it on its own
+                    # in the next round, once the rest of the batch is in the graph
+                    deferred.add(i)
+                    rest.insert(pos, i)
+                    log.debug("%s: %.1f%% aligned in a batch; deferred", recs[i].name,
+                              100 * res[i].aligned_frac)
+                    continue
                 if res[i].aligned_frac < 0.9:
                     res[i].note = f"partial alignment ({100 * res[i].aligned_frac:.1f}% aligned)"
                     log.warning("%s: only %.1f%% of the sequence aligned to the graph", recs[i].name,
@@ -241,7 +260,10 @@ class Pandia:
                 if f.startswith("q") and (f.endswith(".fa") or f.endswith(".gam")):
                     os.remove(os.path.join(work, f))
             for i in batch:
-                log.info("[%d/%d] %s: identity %.3f, aligned %.1f%%, passes %d%s", pos - len(batch) + batch.index(i) + 1,
+                if i in deferred and not res[i].placed and not res[i].note:
+                    continue
+                done += 1
+                log.info("[%d/%d] %s: identity %.3f, aligned %.1f%%, passes %d%s", done,
                          n_total, recs[i].name, res[i].identity if res[i].identity == res[i].identity else 0.0,
                          100 * (res[i].aligned_frac if res[i].aligned_frac == res[i].aligned_frac else 0.0),
                          res[i].passes, f" (batch of {len(batch)})" if len(batch) > 1 else "")
