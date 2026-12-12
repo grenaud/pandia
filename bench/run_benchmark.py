@@ -21,6 +21,7 @@ outputs and evaluations; results are appended to OUTDIR/results.jsonl. Finished
 import argparse
 import concurrent.futures as cf
 import hashlib
+import csv
 import json
 import os
 import re
@@ -107,7 +108,9 @@ def timed(cmd, log, timeout):
     full = ["/usr/bin/time", "-v"] + cmd
     peak = [0]
     with open(log, "w") as fh:
-        p = subprocess.Popen(full, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
+        # child pythons import the pandia next to this harness, not whatever is installed
+        env = dict(os.environ, PYTHONPATH=SRC + os.pathsep + os.environ.get("PYTHONPATH", ""))
+        p = subprocess.Popen(full, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True, env=env)
         stop = threading.Event()
 
         def sampler():
@@ -140,6 +143,10 @@ def run_tool(tool, d, threads, timeout, vg):
     od = os.path.join(d, tool)
     os.makedirs(od, exist_ok=True)
     log = os.path.join(od, "time.log")
+    # never evaluate the output of an earlier attempt
+    for f in ("rotated.fasta", "report.tsv", "run.json"):
+        if os.path.exists(os.path.join(od, f)):
+            os.remove(os.path.join(od, f))
     if tool == "pandia":
         cmd = [sys.executable, "-m", "pandia", inp, "-o", od, "-t", str(threads), "--vg", vg]
         out = os.path.join(od, "rotated.fasta")
@@ -178,7 +185,22 @@ def job(case, tool, plan, outdir, threads, results, vg):
            "n": case.get("n"), "depth": case.get("depth"), "dataset": case.get("dataset"),
            "rc": rc, "wall_s": round(wall, 2), "cpu_s": cpu, "max_rss_kb": rss,
            "threads": threads}
-    if rc == 0 and os.path.exists(out) and os.path.getsize(out) > 0:
+    # pandia exits 2 when some sequence could not be placed in the graph: the output is still
+    # complete (those sequences are rotated by k-mer voting) and is evaluated like any other
+    ok_rc = (0, 2) if tool == "pandia" else (0,)
+    if tool == "pandia" and rc in ok_rc:
+        rep = os.path.join(d, tool, "report.tsv")
+        try:
+            with open(rep) as fh:
+                rows = list(csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE))
+            notes = [(r.get("note") or "") for r in rows]
+            rec["unplaced"] = sum(r.get("placed") != "True" for r in rows)
+            rec["partial"] = sum("partial alignment" in n for n in notes)
+            rec["components"] = len({r.get("component") for r in rows if r.get("placed") == "True"})
+            rec["start_flags"] = sum("start disagrees" in n for n in notes)
+        except (OSError, csv.Error) as e:
+            rec["report_error"] = str(e)[-300:]
+    if rc in ok_rc and os.path.exists(out) and os.path.getsize(out) > 0:
         try:
             ev = evaluate(out, ref, true_aln, msa=plan.get("msa", True), threads=threads)
             rec.update({k: v for k, v in ev.items() if k != "per_seq"})

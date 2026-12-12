@@ -37,12 +37,17 @@ class Options:
     start: str = "seed"                  # seed | anchor | ref:<name> | motif:<fasta>
     min_k: int = 19                      # giraffe minimizer k
     min_w: int = 5                       # giraffe minimizer window
-    retry_k: Tuple[int, int] = (15, 3)   # minimizer (k, w) for a retry when alignment is poor
+    # minimizer (k, w) for successive retries when an alignment is poor; the smallest
+    # ones are needed for very divergent sequences (~0.3 Mash distance)
+    retry_k: Tuple[Tuple[int, int], ...] = ((15, 3), (13, 2))
     preset: str = "r10"                  # giraffe parameter preset
     prerotate: str = "auto"              # auto | always | never
     clip_frac: float = 0.005             # second pass if soft-clipped > max(clip_bp, clip_frac*len)
     clip_bp: int = 50
     min_identity: float = 0.5
+    min_aligned: float = 0.5             # below this aligned fraction an alignment is not trusted
+    components: bool = True              # unalignable sequences found a new graph component
+    start_check_bp: int = 250            # flag starts that disagree with k-mer evidence by more
     keep_work: bool = False
     conserved_origin: bool = True        # put the graph's circular junction in a conserved region
     batch: str = "auto"                  # sequences per index build: auto or an integer
@@ -71,6 +76,8 @@ class SeqResult:
     kmer_cis: int = 0
     kmer_trans: int = 0
     kmer_agrees: str = "NA"
+    component: int = -1      # graph component (0 = the one the start is defined in)
+    kmer_start_diff: str = "NA"  # median offset (bp) of the start vs its closest relatives by k-mers
     note: str = ""
 
 
@@ -164,6 +171,7 @@ class Pandia:
         seed = order[0]
         sid = ids[seed]
         self._seed_id = sid
+        self._seed_ids = [sid]
         fa = os.path.join(work, f"{sid}.fa")
         seed_seq = graph_seq(recs[seed].seq)
         if self.o.conserved_origin and self.profiles and not self.profiles[0].sketch:
@@ -211,19 +219,34 @@ class Pandia:
                 queries[ids[i]] = q
             chosen = self._align_batch(queries, idx, g, work, rnd, prefix)
             keep = []
+            found = []
             for i in batch:
                 sid = ids[i]
                 best, rec, qq, passes, used_k = chosen[sid]
                 res[i].passes, res[i].min_k = passes, used_k
-                if best is None or not best.mapped or best.identity < self.o.min_identity:
-                    res[i].note = "unplaced: no usable alignment"
+                frac = best.aligned / max(best.qlen, 1) if best is not None and best.mapped else 0.0
+                usable = best is not None and best.mapped and best.identity >= self.o.min_identity
+                if (not usable or frac < self.o.min_aligned) and len(batch) > 1 and i not in deferred:
+                    deferred.add(i)
+                    rest.insert(pos, i)
+                    continue
+                if not usable or frac < self.o.min_aligned:
+                    why = (f"identity {best.identity:.3f}, {100 * frac:.1f}% aligned" if best is not None
+                           and best.mapped else "no alignment")
+                    res[i].identity = float("nan")
                     res[i].aligned_frac = float("nan")
-                    res[i].identity = best.identity if best is not None else float("nan")
-                    log.warning("%s could not be aligned to the graph (identity %.3f); left unplaced",
-                                recs[i].name, best.identity if best else 0.0)
+                    if self.o.components:
+                        found.append(i)
+                        res[i].note = f"founded a new graph component (no usable alignment: {why})"
+                        log.warning("%s could not be aligned to the graph (%s); it founds a new graph "
+                                    "component", recs[i].name, why)
+                    else:
+                        res[i].note = f"unplaced: no usable alignment ({why})"
+                        log.warning("%s could not be aligned to the graph (%s); left unplaced",
+                                    recs[i].name, why)
                     continue
                 res[i].identity = best.identity
-                res[i].aligned_frac = best.aligned / max(best.qlen, 1)
+                res[i].aligned_frac = frac
                 if res[i].aligned_frac < 0.9 and len(batch) > 1 and i not in deferred:
                     # its closest relative may be in this same batch: retry it on its own
                     # in the next round, once the rest of the batch is in the graph
@@ -255,6 +278,10 @@ class Pandia:
                 for i, _, qq in keep:
                     res[i].placed = True
                     self.frames[i] = qq
+            for i in found:
+                g = self._found_component(g, ids[i], queries[ids[i]], work, rnd)
+                res[i].placed = True
+                self.frames[i] = queries[ids[i]]
             self._cleanup(prefix)
             for f in os.listdir(work):
                 if f.startswith("q") and (f.endswith(".fa") or f.endswith(".gam")):
@@ -268,6 +295,24 @@ class Pandia:
                          100 * (res[i].aligned_frac if res[i].aligned_frac == res[i].aligned_frac else 0.0),
                          res[i].passes, f" (batch of {len(batch)})" if len(batch) > 1 else "")
         return g
+
+    def _found_component(self, g: str, sid: str, q: str, work: str, rnd: int) -> str:
+        """Add q to the graph file as a new, disconnected circular component. Its start is
+        tied to the rest at the end, by k-mer voting (see _cut)."""
+        vg = self.vg
+        fa = os.path.join(work, f"{sid}.fa")
+        self._write_query(fa, sid, q)
+        lin = os.path.join(work, f"c{rnd}_{sid}.lin.vg")
+        cg = os.path.join(work, f"c{rnd}_{sid}.vg")
+        vg.construct(fa, lin)
+        vg.circularize(lin, sid, cg)
+        ng = os.path.join(work, f"g{rnd}_{sid}.vg")
+        vg.run(["combine", g, cg], ng, "combine")
+        for f in (lin, cg, g, fa):
+            if os.path.exists(f):
+                os.remove(f)
+        self._seed_ids.append(sid)
+        return ng
 
     def _batch_size(self, n_placed: int) -> int:
         """Sequences aligned against one index build. Index construction cost grows with
@@ -319,13 +364,21 @@ class Pandia:
         poor ones are retried with smaller minimizers.
         Returns {name: (summary, record, query_used, passes, minimizer_k)}."""
         o = self.o
-        best: Dict[str, list] = {n: [None, None, q, 0, o.min_k] for n, q in queries.items()}
+        best: Dict[str, list] = {n: [None, None, q, 0, o.min_k, o.min_k] for n, q in queries.items()}
 
         def consider(n, s, rec, q, k):
             b = best[n]
             b[3] += 1
-            if s is not None and (b[0] is None or _better(s, b[0])):
+            b[5] = min(b[5], k)
+            if s is not None and (b[0] is None or _better(s, b[0], o.min_identity)):
                 b[0], b[1], b[2], b[4] = s, rec, q, k
+
+        # retries only with strictly more sensitive minimizers than the attempt before
+        ladder, prev = [], (o.min_k, o.min_w)
+        for kw in o.retry_k:
+            if kw < prev:
+                ladder.append(tuple(kw))
+                prev = tuple(kw)
 
         def poor(s, qlen):
             return s is None or not s.mapped or s.identity < o.min_identity or s.aligned < 0.9 * qlen
@@ -333,13 +386,13 @@ class Pandia:
         G = None
         ix, k = idx, o.min_k
         todo = dict(queries)
-        for attempt in range(2):
-            if attempt == 1:
+        for attempt in range(1 + len(ladder)):
+            if attempt >= 1:
                 todo = {n: (best[n][2] if best[n][0] is not None and best[n][0].mapped else queries[n])
                         for n in queries if poor(best[n][0], len(queries[n]))}
                 if not todo:
                     break
-                k, w = o.retry_k
+                k, w = ladder[attempt - 1]
                 kp = prefix + f"_k{k}"
                 self.vg.minimizer(idx["gbz"], idx["dist"], kp, k, w)
                 ix = dict(idx, min=kp + ".min", zip=kp + ".zip")
@@ -357,7 +410,7 @@ class Pandia:
                     if G is None:
                         gfa = os.path.join(work, "cur.gfa")
                         self.vg.to_gfa(g, gfa)
-                        G = parse_gfa(gfa, only={self._seed_id})
+                        G = parse_gfa(gfa, only=set(self._seed_ids))
                         os.remove(gfa)
                     q2 = self._prerotate(rec, q, G)
                     if q2 is not None and q2 != q:
@@ -367,12 +420,26 @@ class Pandia:
                 for n, q2 in second.items():
                     s2, rec2 = got2.get(n, (None, None))
                     consider(n, s2, rec2, q2, k)
-        return {n: tuple(v) for n, v in best.items()}
+        out = {}
+        for n, (s, rec, q, passes, k, kmin) in best.items():
+            ok = s is not None and s.mapped and s.identity >= o.min_identity
+            out[n] = (s, rec, q, passes, k if ok else kmin)
+        return out
 
     def _prerotate(self, rec: dict, q: str, G: Graph) -> Optional[str]:
-        """Rotate/orient q so that its first base aligns to the start of the seed path."""
-        B = G.paths[self._seed_id]
+        """Rotate/orient q so that its first base aligns to the start of the seed path of the
+        graph component it aligned to."""
         nl = G.node_len
+        B, nb = None, -1
+        for sid in self._seed_ids:
+            P = G.paths.get(sid)
+            if P is None:
+                continue
+            c = sum(1 for _, nid, _, _ in aligned_pairs(rec, nl) if nid in P.once)
+            if c > nb:
+                B, nb = P, c
+        if B is None or nb <= 0:
+            return None
         LB, Lq = B.length, len(q)
         votes = {"+": 0, "-": 0}
         pairs = []
@@ -417,16 +484,26 @@ class Pandia:
                 loc[i] = locate(G.path_seq(sid), recs[i].seq)
             except ValueError as e:
                 res[i].placed = False
-                res[i].note = f"path mismatch: {e}"
+                res[i].note = (res[i].note + "; " if res[i].note else "") + f"path mismatch: {e}"
         placed = [i for i in order if res[i].placed and i in loc]
         if not placed:
             raise RuntimeError("no sequence could be placed in the graph")
 
+        # graph components (paths sharing nodes), members in progressive order
+        lab = _path_components(G, [ids[i] for i in placed])
+        members: Dict[int, List[int]] = {}
+        for i in placed:
+            members.setdefault(lab[ids[i]], []).append(i)
+
         mode = self.o.start
         seed = order[0]
         frame = "+"
+
+        def largest():
+            sl = lab.get(ids[seed])
+            return max(members, key=lambda c: (len(members[c]), c == sl, -min(members[c])))
+
         if mode == "seed" or mode.startswith("ref:"):
-            bi = seed
             if mode.startswith("ref:"):
                 want = mode[4:]
                 hits = [i for i, r in enumerate(recs) if r.name == want]
@@ -435,25 +512,38 @@ class Pandia:
                 bi = hits[0]
                 if bi not in placed:
                     raise ValueError(f"--start ref: sequence '{want}' was not placed in the graph")
+                ref = lab[ids[bi]]
+            else:
+                ref = largest()
+                bi = seed if lab.get(ids[seed]) == ref else members[ref][0]
+                if bi != seed:
+                    log.warning("the seed %s is in a graph component of %d sequence(s); the start is "
+                                "taken from %s, which founded the largest component (%d sequences)",
+                                recs[seed].name, len(members.get(lab.get(ids[seed]), [])),
+                                recs[bi].name, len(members[ref]))
             B = G.paths[ids[bi]]
             ls, rr = loc[bi]
             cB = input_to_path(0, ls, rr, len(recs[bi].seq))
             frame = ls        # output frame = backbone input orientation
         elif mode == "anchor":
-            bi = seed
+            ref = largest()
+            bi = seed if lab.get(ids[seed]) == ref else members[ref][0]
             B = G.paths[ids[bi]]
-            cB = self._core_anchor(G, [ids[i] for i in placed], B)
+            cB = self._core_anchor(G, [ids[i] for i in members[ref]], B)
             frame = "+"
         elif mode.startswith("motif:"):
-            bi = seed
+            cands = [(seed if lab.get(ids[seed]) == c else m[0]) for c, m in members.items()]
+            bi, cB, frame = self._motif_coord(mode[6:], graph_file, G, [(j, G.paths[ids[j]]) for j in cands],
+                                              work)
             B = G.paths[ids[bi]]
-            cB, frame = self._motif_coord(mode[6:], graph_file, G, B, work)
+            ref = lab[ids[bi]]
         else:
             raise ValueError(f"unknown --start mode {mode}")
 
         self.snap_bp = 0
-        good = [ids[i] for i in placed if not (res[i].aligned_frac == res[i].aligned_frac
-                                               and res[i].aligned_frac < 0.9)] or [ids[i] for i in placed]
+        refm = members[ref]
+        good = [ids[i] for i in refm if not (res[i].aligned_frac == res[i].aligned_frac
+                                             and res[i].aligned_frac < 0.9)] or [ids[i] for i in refm]
         if self.o.snap and mode != "anchor":
             limit = None if mode == "seed" else self.o.snap_max
             ncB, moved = self._snap(G, good, B, cB)
@@ -469,25 +559,45 @@ class Pandia:
         # orientation of the backbone's output relative to the backbone's input
         bframe = _mul(frame, loc[bi][0])
         Bp = profiles[bi]
+        self._project_members(G, B, cB, frame, refm, loc, recs, ids, res, 0, "")
+
+        # other components: the start of the component is placed by k-mer voting of one of its
+        # members against the reference component's outputs, then projected inside it
+        self.n_components = len(members)
+        outs_ref = {i: _output_seq(recs[i].seq, res[i]) for i in refm if res[i].placed}
+        cno = 0
+        for c, mem in sorted(members.items(), key=lambda kv: min(order.index(i) for i in kv[1])):
+            if c == ref:
+                continue
+            cno += 1
+            best = None
+            for m in mem:
+                for j in sorted(outs_ref, key=lambda j: (self.D[m, j], j))[:3]:
+                    fo = frame_offset(vg_safe(outs_ref[j]), vg_safe(recs[m].seq), k=15) or \
+                        frame_offset(vg_safe(outs_ref[j]), vg_safe(recs[m].seq), k=11, min_votes=10)
+                    if fo:
+                        if best is None or fo[2] > best[1][2]:
+                            best = (m, fo)
+                        break
+            if best is None:
+                for i in mem:
+                    res[i].placed = False
+                    res[i].note = (res[i].note + "; " if res[i].note else "") + \
+                        "its graph component could not be related to the reference component"
+                continue
+            m, (s_m, q0, votes) = best
+            Lm = len(recs[m].seq)
+            cut_m = q0 if s_m == "+" else Lm - 1 - q0
+            ls_m, rr_m = loc[m]
+            cBc = input_to_path(cut_m, ls_m, rr_m, Lm)
+            log.warning("graph component %d (%d sequence(s), founded by %s) is not connected to the "
+                        "reference component; its start was placed by k-mer voting (%d votes)",
+                        cno, len(mem), recs[mem[0]].name, votes)
+            self._project_members(G, G.paths[ids[m]], cBc, _mul(s_m, ls_m), mem, loc, recs, ids, res, cno,
+                                  f"graph component {cno}: start tied to the reference component by "
+                                  f"k-mer voting (lower confidence)")
         for i in range(len(recs)):
             r = res[i]
-            if i in placed:
-                S = G.paths[ids[i]]
-                pr = project(B, cB, S, nl)
-                if pr is None:
-                    r.placed = False
-                    r.note = (r.note + "; " if r.note else "") + "no node shared with backbone"
-                else:
-                    ls, rr = loc[i]
-                    L = len(recs[i].seq)
-                    out_vs_path = _mul(pr.strand, frame)
-                    r.strand = _mul(out_vs_path, ls)
-                    r.cut = path_to_input(pr.pos, ls, rr, L)
-                    r.extrapolated_bp = pr.extrapolated
-                    r.shared_bp = pr.shared_bp
-                    if pr.extrapolated > 200:
-                        r.note = (r.note + "; " if r.note else "") + \
-                            f"start extrapolated over {pr.extrapolated} bp (start region not shared)"
             st, cis, trans = kmer_strand(Bp, profiles[i])
             r.kmer_cis, r.kmer_trans = cis, trans
             if r.placed:
@@ -518,6 +628,56 @@ class Pandia:
                 r.strand = _mul(st, bframe)
                 r.cut = 0 if r.strand == "+" else L - 1
                 r.note = (r.note + "; " if r.note else "") + "not rotated (no k-mer evidence)"
+        self._check_starts(recs, res)
+
+    def _project_members(self, G, B, cB, frame, mem, loc, recs, ids, res, comp_no, note):
+        nl = G.node_len
+        for i in mem:
+            r = res[i]
+            r.component = comp_no
+            pr = project(B, cB, G.paths[ids[i]], nl)
+            if pr is None:
+                r.placed = False
+                r.note = (r.note + "; " if r.note else "") + "no node shared with backbone"
+                continue
+            ls, rr = loc[i]
+            L = len(recs[i].seq)
+            r.strand = _mul(_mul(pr.strand, frame), ls)
+            r.cut = path_to_input(pr.pos, ls, rr, L)
+            r.extrapolated_bp = pr.extrapolated
+            r.shared_bp = pr.shared_bp
+            if note:
+                r.note = (r.note + "; " if r.note else "") + note
+            if pr.extrapolated > 200:
+                r.note = (r.note + "; " if r.note else "") + \
+                    f"start extrapolated over {pr.extrapolated} bp (start region not shared)"
+
+    def _check_starts(self, recs, res, n_rel: int = 4) -> None:
+        """Independent check of every start: k-mer diagonal voting of each output against the
+        outputs of its closest relatives should put the relative's first base at offset ~0.
+        Large median offsets reveal starts projected through wrongly aligned graph regions."""
+        outs = {i: vg_safe(_output_seq(recs[i].seq, res[i])) for i in range(len(recs))
+                if "not rotated" not in res[i].note}
+        self.n_start_flags = 0
+        for i in outs:
+            L = len(outs[i])
+            offs = []
+            for j in sorted((j for j in outs if j != i), key=lambda j: (self.D[i, j], j))[:n_rel]:
+                fo = frame_offset(outs[j], outs[i], k=15)
+                if fo is None or fo[0] != "+":
+                    continue
+                q0 = fo[1]
+                offs.append(q0 if q0 <= L // 2 else q0 - L)
+            if not offs:
+                continue
+            d = int(np.median(offs))
+            res[i].kmer_start_diff = str(d)
+            if abs(d) > self.o.start_check_bp:
+                self.n_start_flags += 1
+                res[i].note = (res[i].note + "; " if res[i].note else "") + \
+                    f"start disagrees with k-mer evidence from its closest relatives (~{d:+d} bp)"
+                log.warning("%s: start disagrees with k-mer evidence from its closest relatives by ~%d bp",
+                            recs[i].name, d)
 
     def _flag_inversions(self, outseqs: List[str], res: List["SeqResult"], n_rel: int = 4) -> None:
         """Flag stretches of a sequence whose k-mers match most of its closest relatives on
@@ -586,36 +746,43 @@ class Pandia:
                     best = (d, b)
         return (best[1], best[0]) if best else (cB, 0)
 
-    def _motif_coord(self, motif_fa: str, graph_file: str, G: Graph, B: PathIndex, work: str) -> Tuple[int, str]:
+    def _motif_coord(self, motif_fa: str, graph_file: str, G: Graph, cands, work: str):
+        """Align the motif to the final graph. cands: [(index, backbone path)] one per graph
+        component. Returns (backbone index, backbone coordinate, strand)."""
         recs = read_fasta(motif_fa)
         if not recs:
             raise ValueError("motif FASTA is empty")
         m = vg_safe(recs[0].seq)
         prefix = os.path.join(work, "motif_idx")
-        idx = self.vg.index_for_giraffe(graph_file, prefix, min(self.o.retry_k[0], 15), 3)
+        mk = min([kw[0] for kw in self.o.retry_k] + [15])
+        idx = self.vg.index_for_giraffe(graph_file, prefix, mk, 3)
         preset = self.o.preset if len(m) >= 1000 else "default"
         s, rec = self._giraffe(idx, {"motif": m}, work, "motif", preset).get("motif", (None, None))
         if s is None or not s.mapped:
             raise ValueError("motif does not align to the graph")
         nl = G.node_len
-        votes = {"+": 0, "-": 0}
-        first = None
-        for qpos, nid, f, rev in aligned_pairs(rec, nl):
-            i = B.once.get(nid)
-            if i is None:
-                continue
-            oB = B.steps[i][1]
-            c = B.starts[i] + (f if oB == "+" else nl[nid] - 1 - f)
-            st = "+" if rev == (oB == "-") else "-"
-            votes[st] += 1
-            if first is None:
-                first = (qpos, c, st)
-        if first is None:
-            raise ValueError("motif alignment does not touch the backbone path")
+        best = None
+        for bi, B in cands:
+            votes = {"+": 0, "-": 0}
+            first = None
+            for qpos, nid, f, rev in aligned_pairs(rec, nl):
+                i = B.once.get(nid)
+                if i is None:
+                    continue
+                oB = B.steps[i][1]
+                c = B.starts[i] + (f if oB == "+" else nl[nid] - 1 - f)
+                st = "+" if rev == (oB == "-") else "-"
+                votes[st] += 1
+                if first is None:
+                    first = (qpos, c, st)
+            if first is not None and (best is None or sum(votes.values()) > best[0]):
+                best = (sum(votes.values()), bi, B, votes, first)
+        if best is None:
+            raise ValueError("motif alignment does not touch any backbone path")
+        _, bi, B, votes, (qpos, c, _) = best
         strand = "+" if votes["+"] >= votes["-"] else "-"
-        qpos, c, _ = first
         cB = (c - qpos) % B.length if strand == "+" else (c + qpos) % B.length
-        return cB, strand
+        return bi, cB, strand
 
     # ------------------------------------------------------------------ report
     def _report(self, res: List[SeqResult], outdir: str, elapsed: float) -> None:
@@ -635,6 +802,8 @@ class Pandia:
             "n_placed": sum(r.placed for r in res),
             "n_flipped": sum(r.strand == "-" for r in res),
             "start_snap_bp": getattr(self, "snap_bp", 0),
+            "n_components": getattr(self, "n_components", 1),
+            "n_start_flags": getattr(self, "n_start_flags", 0),
         }
         with open(os.path.join(outdir, "run.json"), "w") as fh:
             json.dump(meta, fh, indent=1, default=str)
@@ -644,12 +813,37 @@ def _output_seq(seq: str, r: "SeqResult") -> str:
     return rotate(seq, r.cut) if r.strand == "+" else rotate(revcomp(seq), len(seq) - 1 - r.cut)
 
 
-def _better(a: AlnSummary, b: AlnSummary) -> bool:
+def _better(a: AlnSummary, b: AlnSummary, min_identity: float = 0.0) -> bool:
+    ua = a.mapped and a.identity >= min_identity
+    ub = b.mapped and b.identity >= min_identity
+    if ua != ub:
+        return ua
     if a.mapped != b.mapped:
         return a.mapped
     if a.aligned != b.aligned:
         return a.aligned > b.aligned
     return a.score > b.score
+
+
+def _path_components(G: Graph, names: List[str]) -> Dict[str, int]:
+    """Label paths by connected component (paths sharing at least one node)."""
+    parent = {n: n for n in names}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    owner: Dict[int, str] = {}
+    for n in names:
+        for nid, _ in G.paths[n].steps:
+            o = owner.setdefault(nid, n)
+            if o != n:
+                a, b = find(o), find(n)
+                if a != b:
+                    parent[b] = a
+    roots: Dict[str, int] = {}
+    return {n: roots.setdefault(find(n), len(roots)) for n in names}
 
 
 def _mul(a: str, b: str) -> str:

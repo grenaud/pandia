@@ -197,3 +197,36 @@ def test_graph_seq_resolves_ambiguity_compatibly():
     for a, b in zip(s.upper(), g):
         assert b == a if a in "ACGT" else b in _IUPAC[a]
     assert graph_seq("ACGT") == "ACGT"
+
+
+def _aln(identity, aligned, score=0, mapped=True, qlen=1000):
+    from pandia.gam import AlnSummary
+    return AlnSummary("q", qlen, identity, score, aligned, 0, qlen - aligned, 0, aligned, mapped)
+
+
+def test_better_prefers_usable_identity_over_length():
+    from pandia.pipeline import _better
+    good_short = _aln(0.80, 880)
+    junk_long = _aln(0.42, 950)
+    assert _better(good_short, junk_long, 0.5)
+    assert not _better(junk_long, good_short, 0.5)
+    # both usable: more aligned bases wins
+    assert _better(_aln(0.7, 950), _aln(0.9, 880), 0.5)
+    assert _better(_aln(0.3, 10), _aln(0.0, 0, mapped=False), 0.5)
+
+
+def test_path_components():
+    from pandia.graph import Graph
+    from pandia.pipeline import _path_components
+    seqs = {i: "ACGT" for i in range(1, 8)}
+    G = Graph(seqs)
+    nl = G.node_len
+    G.paths = {"a": PathIndex.build("a", [(1, "+"), (2, "+")], nl),
+               "b": PathIndex.build("b", [(2, "-"), (3, "+")], nl),
+               "c": PathIndex.build("c", [(4, "+"), (5, "+")], nl),
+               "d": PathIndex.build("d", [(5, "+"), (6, "+")], nl),
+               "e": PathIndex.build("e", [(7, "+")], nl)}
+    lab = _path_components(G, list("abcde"))
+    assert lab["a"] == lab["b"] and lab["c"] == lab["d"]
+    assert len({lab["a"], lab["c"], lab["e"]}) == 3
+    assert lab["a"] == 0
