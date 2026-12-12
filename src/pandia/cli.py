@@ -50,7 +50,12 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--batch", default="auto", type=_batch,
                    help="sequences aligned per graph index build: 'auto' (grows with the graph, "
                         "up to 8) or an integer; 1 = strictly sequential")
-    a.add_argument("--max-haplotypes", type=int, default=16, metavar="N",
+    def _nonneg(v):
+        if v.isdigit():
+            return int(v)
+        raise argparse.ArgumentTypeError("--max-haplotypes must be a non-negative integer")
+
+    a.add_argument("--max-haplotypes", type=_nonneg, default=16, metavar="N",
                    help="index only the N graph paths nearest to the sequences being aligned "
                         "(plus component seeds); keeps each round's cost flat on large inputs. "
                         "0 = all paths (default 16)")

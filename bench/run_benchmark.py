@@ -239,7 +239,7 @@ def main():
     done = done_set(results)
     tools = plan.get("tools", ["pandia", "mars"]) + ["input"]
     if a.tools:
-        want = a.tools.split(",")
+        want = [t.strip() for t in a.tools.split(",") if t.strip()]
         bad = [t for t in want if t not in tools]
         if bad:
             ap.error(f"unknown tool(s): {','.join(bad)}")

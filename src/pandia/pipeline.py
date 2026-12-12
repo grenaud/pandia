@@ -40,8 +40,9 @@ class Options:
     # minimizer (k, w) for successive retries when an alignment is poor; the smallest
     # ones are needed for very divergent sequences (~0.3 Mash distance)
     retry_k: Tuple[Tuple[int, int], ...] = ((15, 3), (13, 2))
-    # a partial alignment at this identity or more (and >= min_aligned) is limited by structure,
-    # not by seeding: smaller minimizers are not tried for it
+    # a partial alignment at this identity or more (and >= min_aligned) is usually limited by
+    # structure, not seeding: it skips the intermediate retries and gets only the most sensitive
+    # minimizers (which still recover a hypervariable stretch)
     retry_max_identity: float = 0.9
     preset: str = "r10"                  # giraffe parameter preset
     prerotate: str = "auto"              # auto | always | never
@@ -419,12 +420,12 @@ class Pandia:
                 ladder.append(tuple(kw))
                 prev = tuple(kw)
 
-        def poor(s, qlen):
+        def poor(s, qlen, last):
             if s is None or not s.mapped or s.identity < o.min_identity:
                 return True
             if s.aligned >= 0.9 * qlen:
                 return False
-            return not (s.identity >= o.retry_max_identity and s.aligned >= o.min_aligned * qlen)
+            return last or not (s.identity >= o.retry_max_identity and s.aligned >= o.min_aligned * qlen)
 
         G = None
         ix, k = idx, o.min_k
@@ -432,7 +433,7 @@ class Pandia:
         for attempt in range(1 + len(ladder)):
             if attempt >= 1:
                 todo = {n: (best[n][2] if best[n][0] is not None and best[n][0].mapped else queries[n])
-                        for n in queries if poor(best[n][0], len(queries[n]))}
+                        for n in queries if poor(best[n][0], len(queries[n]), attempt == len(ladder))}
                 if not todo:
                     break
                 k, w = ladder[attempt - 1]
