@@ -28,7 +28,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="order in which sequences are added to the graph")
     s = p.add_argument_group("start position")
     s.add_argument("--start", default="seed",
-                   help="seed: start of the first (left-most) sequence [default]; "
+                   help="seed: start of the first (left-most) sequence, or of the first sequence of "
+                        "the largest graph component if the seed cannot be aligned to the others "
+                        "[default]; "
                         "ref:NAME: start/orientation of sequence NAME; "
                         "anchor: longest node shared once by all sequences; "
                         "motif:FASTA: start of a gene/motif (e.g. tRNA-Phe, COX1, dnaA)")
@@ -67,7 +69,8 @@ def main(argv=None) -> int:
                    workdir=a.workdir)
     res = Pandia(opts).run(a.fasta, a.outdir)
     n_unplaced = sum(not r.placed for r in res)
-    flagged = [r.name for r in res if r.kmer_agrees == "NO" or "inversion" in r.note]
+    flags = ("inversion", "lower confidence", "low confidence", "disagrees", "not rotated")
+    flagged = [r.name for r in res if r.kmer_agrees == "NO" or any(f in r.note for f in flags)]
     print(f"pandia: {len(res)} sequences, {sum(r.strand == '-' for r in res)} reverse-complemented, "
           f"{n_unplaced} unplaced; output in {a.outdir}/rotated.fasta", file=sys.stderr)
     if flagged:

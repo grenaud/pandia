@@ -220,17 +220,27 @@ class Pandia:
             chosen = self._align_batch(queries, idx, g, work, rnd, prefix)
             keep = []
             found = []
+            dec = {}
             for i in batch:
-                sid = ids[i]
-                best, rec, qq, passes, used_k = chosen[sid]
-                res[i].passes, res[i].min_k = passes, used_k
+                best, rec, qq, passes, used_k = chosen[ids[i]]
+                res[i].passes += passes
+                res[i].min_k = used_k
                 frac = best.aligned / max(best.qlen, 1) if best is not None and best.mapped else 0.0
                 usable = best is not None and best.mapped and best.identity >= self.o.min_identity
-                if (not usable or frac < self.o.min_aligned) and len(batch) > 1 and i not in deferred:
+                kind = "found" if (not usable or frac < self.o.min_aligned) else \
+                    ("partial" if frac < 0.9 else "ok")
+                dec[i] = (kind, best, rec, qq, frac)
+            # a sequence that aligns poorly in a batch may have its closest relative in the same
+            # batch: retry it once in the next round, unless nothing in this round changes the graph
+            may_defer = len(batch) > 1 and any(dec[i][0] == "ok" for i in batch)
+            for i in batch:
+                kind, best, rec, qq, frac = dec[i]
+                if kind != "ok" and may_defer and i not in deferred:
                     deferred.add(i)
                     rest.insert(pos, i)
+                    log.debug("%s: %.1f%% aligned in a batch; deferred", recs[i].name, 100 * frac)
                     continue
-                if not usable or frac < self.o.min_aligned:
+                if kind == "found":
                     why = (f"identity {best.identity:.3f}, {100 * frac:.1f}% aligned" if best is not None
                            and best.mapped else "no alignment")
                     res[i].identity = float("nan")
@@ -247,18 +257,10 @@ class Pandia:
                     continue
                 res[i].identity = best.identity
                 res[i].aligned_frac = frac
-                if res[i].aligned_frac < 0.9 and len(batch) > 1 and i not in deferred:
-                    # its closest relative may be in this same batch: retry it on its own
-                    # in the next round, once the rest of the batch is in the graph
-                    deferred.add(i)
-                    rest.insert(pos, i)
-                    log.debug("%s: %.1f%% aligned in a batch; deferred", recs[i].name,
-                              100 * res[i].aligned_frac)
-                    continue
-                if res[i].aligned_frac < 0.9:
-                    res[i].note = f"partial alignment ({100 * res[i].aligned_frac:.1f}% aligned)"
+                if kind == "partial":
+                    res[i].note = f"partial alignment ({100 * frac:.1f}% aligned)"
                     log.warning("%s: only %.1f%% of the sequence aligned to the graph", recs[i].name,
-                                100 * res[i].aligned_frac)
+                                100 * frac)
                 keep.append((i, rec, qq))
             if keep:
                 js = os.path.join(work, f"batch{rnd}.json")
@@ -287,7 +289,7 @@ class Pandia:
                 if f.startswith("q") and (f.endswith(".fa") or f.endswith(".gam")):
                     os.remove(os.path.join(work, f))
             for i in batch:
-                if i in deferred and not res[i].placed and not res[i].note:
+                if i in rest[pos:]:
                     continue
                 done += 1
                 log.info("[%d/%d] %s: identity %.3f, aligned %.1f%%, passes %d%s", done,
@@ -376,7 +378,7 @@ class Pandia:
         # retries only with strictly more sensitive minimizers than the attempt before
         ladder, prev = [], (o.min_k, o.min_w)
         for kw in o.retry_k:
-            if kw < prev:
+            if kw[0] <= prev[0] and kw[1] <= prev[1] and tuple(kw) != prev:
                 ladder.append(tuple(kw))
                 prev = tuple(kw)
 
@@ -563,39 +565,30 @@ class Pandia:
 
         # other components: the start of the component is placed by k-mer voting of one of its
         # members against the reference component's outputs, then projected inside it
-        self.n_components = len(members)
         outs_ref = {i: _output_seq(recs[i].seq, res[i]) for i in refm if res[i].placed}
         cno = 0
+        n_comp_ok = 1
         for c, mem in sorted(members.items(), key=lambda kv: min(order.index(i) for i in kv[1])):
             if c == ref:
                 continue
             cno += 1
-            best = None
-            for m in mem:
-                for j in sorted(outs_ref, key=lambda j: (self.D[m, j], j))[:3]:
-                    fo = frame_offset(vg_safe(outs_ref[j]), vg_safe(recs[m].seq), k=15) or \
-                        frame_offset(vg_safe(outs_ref[j]), vg_safe(recs[m].seq), k=11, min_votes=10)
-                    if fo:
-                        if best is None or fo[2] > best[1][2]:
-                            best = (m, fo)
-                        break
-            if best is None:
+            tie = self._tie_component(G, mem, outs_ref, recs, ids, loc)
+            if tie is None:
                 for i in mem:
                     res[i].placed = False
+                    res[i].component = -1
                     res[i].note = (res[i].note + "; " if res[i].note else "") + \
                         "its graph component could not be related to the reference component"
                 continue
-            m, (s_m, q0, votes) = best
-            Lm = len(recs[m].seq)
-            cut_m = q0 if s_m == "+" else Lm - 1 - q0
-            ls_m, rr_m = loc[m]
-            cBc = input_to_path(cut_m, ls_m, rr_m, Lm)
+            fb, cBc, fframe, n_est, spread = tie
+            n_comp_ok += 1
             log.warning("graph component %d (%d sequence(s), founded by %s) is not connected to the "
-                        "reference component; its start was placed by k-mer voting (%d votes)",
-                        cno, len(mem), recs[mem[0]].name, votes)
-            self._project_members(G, G.paths[ids[m]], cBc, _mul(s_m, ls_m), mem, loc, recs, ids, res, cno,
+                        "reference component; its start was placed by k-mer voting (%d estimates, "
+                        "spread %d bp)", cno, len(mem), recs[mem[0]].name, n_est, spread)
+            self._project_members(G, G.paths[ids[fb]], cBc, fframe, mem, loc, recs, ids, res, cno,
                                   f"graph component {cno}: start tied to the reference component by "
                                   f"k-mer voting (lower confidence)")
+        self.n_components = n_comp_ok
         for i in range(len(recs)):
             r = res[i]
             st, cis, trans = kmer_strand(Bp, profiles[i])
@@ -624,11 +617,53 @@ class Pandia:
                 r.cut = q0 if strand == "+" else L - 1 - q0
                 r.note = (r.note + "; " if r.note else "") + "rotated by k-mer voting only (low confidence)"
             else:
-                st, _, _ = kmer_strand(Bp, profiles[i])
-                r.strand = _mul(st, bframe)
+                st, cis, trans = kmer_strand(Bp, profiles[i])
+                strong = max(cis, trans) >= 20 and max(cis, trans) >= 2 * max(min(cis, trans), 1)
+                r.strand = _mul(st, bframe) if strong else "+"
                 r.cut = 0 if r.strand == "+" else L - 1
                 r.note = (r.note + "; " if r.note else "") + "not rotated (no k-mer evidence)"
         self._check_starts(recs, res)
+
+    def _tie_component(self, G, mem, outs_ref, recs, ids, loc, n_rel: int = 3):
+        """Start of a graph component that is not connected to the reference component.
+        Every member is k-mer voted against its closest reference outputs; each estimate is
+        carried into the founder's path coordinates through the component's own graph, and the
+        consensus is the majority strand and the circular median position.
+        Returns (founder index, founder path coordinate, frame, n estimates, spread) or None."""
+        nl = G.node_len
+        fb = mem[0]
+        F = G.paths[ids[fb]]
+        LF = F.length
+        est = []          # (frame of the founder path, position on the founder path)
+        for m in mem:
+            Lm = len(recs[m].seq)
+            ls_m, rr_m = loc[m]
+            Pm = G.paths[ids[m]]
+            for j in sorted(outs_ref, key=lambda j: (self.D[m, j], j))[:n_rel]:
+                fo = frame_offset(vg_safe(outs_ref[j]), vg_safe(recs[m].seq), k=15) or \
+                    frame_offset(vg_safe(outs_ref[j]), vg_safe(recs[m].seq), k=11, min_votes=10)
+                if not fo:
+                    continue
+                s_m, q0, _ = fo
+                cut_m = q0 if s_m == "+" else Lm - 1 - q0
+                cm = input_to_path(cut_m, ls_m, rr_m, Lm)
+                frame_m = _mul(s_m, ls_m)              # output orientation vs m's path
+                if m == fb:
+                    est.append((frame_m, cm))
+                    continue
+                pr = project(Pm, cm, F, nl)
+                if pr is None:
+                    continue
+                est.append((_mul(pr.strand, frame_m), pr.pos))
+        if not est:
+            return None
+        fr = "+" if sum(e[0] == "+" for e in est) * 2 >= len(est) else "-"
+        pos = [p for f, p in est if f == fr]
+        ref0 = pos[0]
+        offs = sorted(((p - ref0 + LF // 2) % LF) - LF // 2 for p in pos)
+        med = offs[len(offs) // 2] if len(offs) % 2 else (offs[len(offs) // 2 - 1] + offs[len(offs) // 2]) // 2
+        spread = offs[-1] - offs[0]
+        return fb, (ref0 + med) % LF, fr, len(est), spread
 
     def _project_members(self, G, B, cB, frame, mem, loc, recs, ids, res, comp_no, note):
         nl = G.node_len
@@ -638,6 +673,7 @@ class Pandia:
             pr = project(B, cB, G.paths[ids[i]], nl)
             if pr is None:
                 r.placed = False
+                r.component = -1
                 r.note = (r.note + "; " if r.note else "") + "no node shared with backbone"
                 continue
             ls, rr = loc[i]
@@ -662,12 +698,24 @@ class Pandia:
         for i in outs:
             L = len(outs[i])
             offs = []
+            opp = 0
             for j in sorted((j for j in outs if j != i), key=lambda j: (self.D[i, j], j))[:n_rel]:
-                fo = frame_offset(outs[j], outs[i], k=15)
-                if fo is None or fo[0] != "+":
+                fo = frame_offset(outs[j], outs[i], k=15) or \
+                    frame_offset(outs[j], outs[i], k=11, min_votes=10)
+                if fo is None:
+                    continue
+                if fo[0] != "+":
+                    opp += 1
                     continue
                 q0 = fo[1]
                 offs.append(q0 if q0 <= L // 2 else q0 - L)
+            if opp > len(offs):
+                self.n_start_flags += 1
+                res[i].note = (res[i].note + "; " if res[i].note else "") + \
+                    "orientation disagrees with k-mer evidence from its closest relatives"
+                log.warning("%s: orientation disagrees with k-mer evidence from its closest relatives",
+                            recs[i].name)
+                continue
             if not offs:
                 continue
             d = int(np.median(offs))
