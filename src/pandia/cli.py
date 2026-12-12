@@ -40,7 +40,12 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--preset", default="r10", help="giraffe parameter preset (default r10)")
     a.add_argument("--prerotate", choices=["auto", "always", "never"], default="auto")
     a.add_argument("--min-identity", type=float, default=0.5)
-    a.add_argument("--batch", default="auto",
+    def _batch(v):
+        if v == "auto" or (v.isdigit() and int(v) >= 1):
+            return v
+        raise argparse.ArgumentTypeError("--batch must be 'auto' or a positive integer")
+
+    a.add_argument("--batch", default="auto", type=_batch,
                    help="sequences aligned per graph index build: 'auto' (grows with the graph, "
                         "up to 8) or an integer; 1 = strictly sequential")
     o = p.add_argument_group("output")

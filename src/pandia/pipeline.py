@@ -217,8 +217,8 @@ class Pandia:
                 res[i].passes, res[i].min_k = passes, used_k
                 if best is None or not best.mapped or best.identity < self.o.min_identity:
                     res[i].note = "unplaced: no usable alignment"
-                    if best is not None:
-                        res[i].identity = best.identity
+                    res[i].aligned_frac = float("nan")
+                    res[i].identity = best.identity if best is not None else float("nan")
                     log.warning("%s could not be aligned to the graph (identity %.3f); left unplaced",
                                 recs[i].name, best.identity if best else 0.0)
                     continue
