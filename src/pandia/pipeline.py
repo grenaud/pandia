@@ -40,6 +40,9 @@ class Options:
     # minimizer (k, w) for successive retries when an alignment is poor; the smallest
     # ones are needed for very divergent sequences (~0.3 Mash distance)
     retry_k: Tuple[Tuple[int, int], ...] = ((15, 3), (13, 2))
+    # a partial alignment at this identity or more (and >= min_aligned) is limited by structure,
+    # not by seeding: smaller minimizers are not tried for it
+    retry_max_identity: float = 0.9
     preset: str = "r10"                  # giraffe parameter preset
     prerotate: str = "auto"              # auto | always | never
     clip_frac: float = 0.005             # second pass if soft-clipped > max(clip_bp, clip_frac*len)
@@ -51,6 +54,9 @@ class Options:
     keep_work: bool = False
     conserved_origin: bool = True        # put the graph's circular junction in a conserved region
     batch: str = "auto"                  # sequences per index build: auto or an integer
+    # giraffe indexes only the paths nearest (k-mer distance) to the batch, plus component
+    # seeds: index and alignment cost grow with the number of haplotypes. 0 = all paths
+    max_haplotypes: int = 16
     snap_max: int = 100                  # max bp the start may move in ref:/motif: modes
     snap: bool = True                    # move the start to the nearest node shared by all sequences
     output_order: str = "input"          # input | tree
@@ -210,7 +216,17 @@ class Pandia:
                 batch.append(i)
                 pos += 1
             prefix = os.path.join(work, f"idx{rnd}")
-            idx = vg.index_for_giraffe(g, prefix, self.o.min_k, self.o.min_w)
+            src = g
+            sel = self._haplotype_subset(batch, ids)
+            if sel is not None:
+                lst = prefix + ".paths"
+                with open(lst, "w") as fh:
+                    fh.write("".join(n + "\n" for n in sel))
+                src = prefix + ".sub.vg"
+                vg.retain_paths(g, lst, src)
+            idx = vg.index_for_giraffe(src, prefix, self.o.min_k, self.o.min_w)
+            if src != g:
+                os.remove(src)
             queries = {}
             for i in batch:
                 q = graph_seq(recs[i].seq)
@@ -360,6 +376,27 @@ class Pandia:
         strand, q0, _ = fo
         return rotate(q, q0) if strand == "+" else rotate(revcomp(q), q0)
 
+    def _haplotype_subset(self, batch, ids):
+        """Path names to index for this batch: the seed of every graph component, then the
+        placed sequences nearest to the batch members (round robin), up to max_haplotypes.
+        None when every path fits. Node IDs are unchanged, so alignments to the subset
+        augment the full graph."""
+        cap = self.o.max_haplotypes
+        if not cap or len(self.frames) <= cap:
+            return None
+        sel = list(dict.fromkeys(self._seed_ids))
+        have = set(sel)
+        near = [sorted((j for j in self.frames if ids[j] not in have), key=lambda j: (self.D[i, j], j))
+                for i in batch]
+        k = 0
+        while len(sel) < cap and any(k < len(v) for v in near):
+            for v in near:
+                if k < len(v) and ids[v[k]] not in have and len(sel) < cap:
+                    have.add(ids[v[k]])
+                    sel.append(ids[v[k]])
+            k += 1
+        return sel
+
     def _align_batch(self, queries: Dict[str, str], idx, g, work, rnd, prefix):
         """Align a batch of queries to the current graph. Clipped alignments (e.g. stopping
         at the circular junction) are realigned after rotating the query to the seed origin;
@@ -383,7 +420,11 @@ class Pandia:
                 prev = tuple(kw)
 
         def poor(s, qlen):
-            return s is None or not s.mapped or s.identity < o.min_identity or s.aligned < 0.9 * qlen
+            if s is None or not s.mapped or s.identity < o.min_identity:
+                return True
+            if s.aligned >= 0.9 * qlen:
+                return False
+            return not (s.identity >= o.retry_max_identity and s.aligned >= o.min_aligned * qlen)
 
         G = None
         ix, k = idx, o.min_k

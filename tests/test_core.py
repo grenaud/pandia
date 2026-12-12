@@ -230,3 +230,22 @@ def test_path_components():
     assert lab["a"] == lab["b"] and lab["c"] == lab["d"]
     assert len({lab["a"], lab["c"], lab["e"]}) == 3
     assert lab["a"] == 0
+
+
+def test_haplotype_subset_seeds_then_nearest_round_robin():
+    import types
+    import numpy as np
+    from pandia.pipeline import Options, Pandia
+    n = 8
+    D = np.full((n, n), 0.5)
+    for j, d in zip(range(1, 6), (0.01, 0.02, 0.03, 0.04, 0.05)):   # nearest to 6
+        D[6, j] = D[j, 6] = d
+    D[7, 5] = D[5, 7] = 0.001                                         # nearest to 7
+    ids = [f"s{i}" for i in range(n)]
+    stub = types.SimpleNamespace(o=Options(max_haplotypes=4), frames={j: "" for j in range(6)},
+                                 D=D, _seed_ids=["s0"])
+    assert Pandia._haplotype_subset(stub, [6, 7], ids) == ["s0", "s1", "s5", "s2"]
+    stub.o = Options(max_haplotypes=6)
+    assert Pandia._haplotype_subset(stub, [6, 7], ids) is None     # every placed path fits
+    stub.o = Options(max_haplotypes=0)
+    assert Pandia._haplotype_subset(stub, [6], ids) is None

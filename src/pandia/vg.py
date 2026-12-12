@@ -59,6 +59,10 @@ class VG:
         # vg circularize only reads protobuf .vg; graphs from vg construct are protobuf.
         self.run(["circularize", "-p", path, graph], out, "circularize")
 
+    def retain_paths(self, graph: str, names_file: str, out: str) -> None:
+        """Copy of the graph keeping only the named paths (all nodes and edges kept)."""
+        self.run(["paths", "-x", graph, "-r", "-p", names_file], out, "paths")
+
     def index_for_giraffe(self, graph: str, prefix: str, k: int, w: int) -> Dict[str, str]:
         """GBZ from embedded paths (keeps node IDs, unlike vg autoindex), distance
         index and minimizer+zipcode index."""

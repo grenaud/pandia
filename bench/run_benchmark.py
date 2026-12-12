@@ -230,6 +230,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--only")
+    ap.add_argument("--tools", help="comma-separated subset of tools to run (e.g. pandia)")
     ap.add_argument("--vg", default=os.environ.get("PANDIA_VG", "vg"))
     a = ap.parse_args()
     plan = json.load(open(a.plan))
@@ -237,6 +238,12 @@ def main():
     results = os.path.join(a.outdir, "results.jsonl")
     done = done_set(results)
     tools = plan.get("tools", ["pandia", "mars"]) + ["input"]
+    if a.tools:
+        want = a.tools.split(",")
+        bad = [t for t in want if t not in tools]
+        if bad:
+            ap.error(f"unknown tool(s): {','.join(bad)}")
+        tools = [t for t in tools if t in want]
     cases = case_list(plan)
     if a.only:
         cases = [c for c in cases if re.search(a.only, c["id"])]

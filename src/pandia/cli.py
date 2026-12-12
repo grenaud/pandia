@@ -50,6 +50,10 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--batch", default="auto", type=_batch,
                    help="sequences aligned per graph index build: 'auto' (grows with the graph, "
                         "up to 8) or an integer; 1 = strictly sequential")
+    a.add_argument("--max-haplotypes", type=int, default=16, metavar="N",
+                   help="index only the N graph paths nearest to the sequences being aligned "
+                        "(plus component seeds); keeps each round's cost flat on large inputs. "
+                        "0 = all paths (default 16)")
     o = p.add_argument_group("output")
     o.add_argument("--output-order", choices=["input", "tree"], default="input")
     o.add_argument("--keep-work", action="store_true", help="keep intermediate vg files")
@@ -66,6 +70,7 @@ def main(argv=None) -> int:
     opts = Options(threads=a.threads, vg=a.vg, k=a.kmer, sketch=a.sketch, ladder=a.ladder, order=a.order,
                    start=a.start, min_k=a.min_k, min_w=a.min_w, preset=a.preset, prerotate=a.prerotate,
                    min_identity=a.min_identity, keep_work=a.keep_work, snap=not a.no_snap, batch=a.batch, output_order=a.output_order,
+                   max_haplotypes=a.max_haplotypes,
                    workdir=a.workdir)
     res = Pandia(opts).run(a.fasta, a.outdir)
     n_unplaced = sum(not r.placed for r in res)
