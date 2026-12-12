@@ -204,8 +204,11 @@ def job(case, tool, plan, outdir, threads, results, vg):
         try:
             ev = evaluate(out, ref, true_aln, msa=plan.get("msa", True), threads=threads)
             rec.update({k: v for k, v in ev.items() if k != "per_seq"})
-            with open(os.path.join(d, f"eval_{tool}.json"), "w") as fh:
+            # write then rename: a fresh file even if the old name is a hard link to another run
+            ej = os.path.join(d, f"eval_{tool}.json")
+            with open(ej + ".tmp", "w") as fh:
                 json.dump(ev, fh, indent=1)
+            os.replace(ej + ".tmp", ej)
         except Exception as e:  # noqa: BLE001
             rec["eval_error"] = str(e)[-500:]
     else:
