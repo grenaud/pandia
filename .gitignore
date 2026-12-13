@@ -1,5 +1,16 @@
+# Python
 __pycache__/
+*.py[cod]
 *.egg-info/
 .pytest_cache/
 build/
 dist/
+.venv/
+venv/
+
+# benchmark outputs (bench/run_benchmark.py) and figures (analysis/figures.py)
+bench_runs/
+figures/
+
+# empirical FASTAs are re-downloaded with bench/fetch.py (accession lists are tracked)
+bench_data/empirical/*.fasta

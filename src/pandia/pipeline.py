@@ -184,7 +184,7 @@ class Pandia:
         if self.o.conserved_origin and self.profiles and not self.profiles[0].sketch:
             org = conserved_origin(seed_seq, [p for j, p in enumerate(self.profiles) if j != seed], self.kmer_k)
             seed_seq = rotate(seed_seq, org)
-            log.debug("seed linearised at its most conserved window (offset %d)", org)
+            log.debug("seed linearized at its most conserved window (offset %d)", org)
         self.frames = {seed: seed_seq}
         self._write_query(fa, sid, seed_seq)
         lin = os.path.join(work, "g0.lin.vg")

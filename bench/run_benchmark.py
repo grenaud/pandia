@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Benchmark pandia against MARS.
 
-usage: run_benchmark.py PLAN.json OUTDIR [--jobs 2] [--threads 4] [--only REGEX]
+usage: run_benchmark.py PLAN.json OUTDIR [--jobs 2] [--threads 4] [--only REGEX] [--data-dir DIR]
 
 PLAN.json:
 {
@@ -14,6 +14,8 @@ PLAN.json:
      {"kind": "emp", "dataset": "suina", "mode": "shift", "reps": 5}
   ]
 }
+Relative "root" and "empirical_dir" paths are resolved against --data-dir (default: the
+repository root, the parent of bench/); absolute paths are used as they are.
 Every (case, rep) gets a directory OUTDIR/<case_id>/ with the input, truth, tool
 outputs and evaluations; results are appended to OUTDIR/results.jsonl. Finished
 (case, tool) pairs are skipped, so the script can be re-run to resume.
@@ -33,7 +35,8 @@ import threading
 import time
 
 BENCH = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(os.path.dirname(BENCH), "src")
+REPO = os.path.dirname(BENCH)
+SRC = os.path.join(REPO, "src")
 sys.path.insert(0, BENCH)
 sys.path.insert(0, SRC)
 from evaluate import evaluate  # noqa: E402
@@ -235,8 +238,14 @@ def main():
     ap.add_argument("--only")
     ap.add_argument("--tools", help="comma-separated subset of tools to run (e.g. pandia)")
     ap.add_argument("--vg", default=os.environ.get("PANDIA_VG", "vg"))
+    ap.add_argument("--data-dir", default=REPO,
+                    help="directory against which relative 'root' and 'empirical_dir' plan paths are "
+                         "resolved (default: the repository root, the parent of bench/)")
     a = ap.parse_args()
     plan = json.load(open(a.plan))
+    for key in ("root", "empirical_dir"):
+        if key in plan and not os.path.isabs(plan[key]):
+            plan[key] = os.path.join(os.path.abspath(a.data_dir), plan[key])
     os.makedirs(a.outdir, exist_ok=True)
     results = os.path.join(a.outdir, "results.jsonl")
     done = done_set(results)

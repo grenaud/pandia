@@ -7,8 +7,15 @@ Datasets:
   hominoidea ... sarcopterygii : Alexandra Balicki's NCBI queries (thesis App. G),
                            randomly sub-sampled (fixed seed) to her dataset sizes.
 
-usage: fetch.py OUTDIR [dataset ...]
+usage: fetch.py OUTDIR [dataset ...] [--vgorient DIR] [--from-json DIR]
+
+--from-json DIR re-downloads the exact accessions listed in DIR/<dataset>.json (as written
+by an earlier run; the repository ships them in bench_data/empirical). Without it, the
+taxon datasets are re-queried and re-sampled, which gives a different set as NCBI grows.
+suina and animals10 are read from a local clone of the vgOrient repository (--vgorient,
+its datasets/ directory) unless --from-json is given.
 """
+import argparse
 import json
 import os
 import random
@@ -20,7 +27,6 @@ import urllib.request
 
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
 TOOL = "pandia-benchmark"
-VGORIENT = "/home/gabriel/projects/panthous/vgOrient/datasets"
 
 APES6 = ["GU189665.1", "JN191188.1", "KF914214.1", "KU308539.1", "NC_002083.1", "NC_011120.1"]
 MAMMALS22 = APES6 + ["AJ421451.1", "NC_012771.1", "EF545592.1", "MW538294.1", "JN632613.1", "NC_020690.1",
@@ -75,17 +81,37 @@ def write(outdir, name, fasta, meta):
 
 
 def main():
-    outdir = sys.argv[1]
-    which = sys.argv[2:] or ["suina", "animals10", "apes6", "mammals22"] + list(TAXA)
+    ap = argparse.ArgumentParser(description="Download the benchmark mitogenome datasets.")
+    ap.add_argument("outdir")
+    ap.add_argument("datasets", nargs="*", help="datasets to fetch (default: all)")
+    ap.add_argument("--vgorient", help="datasets/ directory of a vgOrient repository clone "
+                                       "(source of suina and animals10 without --from-json)")
+    ap.add_argument("--from-json", metavar="DIR",
+                    help="re-download the accessions listed in DIR/<dataset>.json instead of "
+                         "re-querying NCBI or reading vgOrient")
+    a = ap.parse_args()
+    outdir = a.outdir
+    which = a.datasets or ["suina", "animals10", "apes6", "mammals22"] + list(TAXA)
     for name in which:
         if os.path.exists(os.path.join(outdir, f"{name}.fasta")):
             print(f"{name}: exists, skipped", file=sys.stderr)
             continue
-        if name in ("suina", "animals10"):
-            d = os.path.join(VGORIENT, "suina" if name == "suina" else "10_animals")
+        js = os.path.join(a.from_json, f"{name}.json") if a.from_json else None
+        if js and os.path.exists(js):
+            with open(js) as fh:
+                meta = json.load(fh)
+            if not meta.get("accessions"):
+                sys.exit(f"{js}: no accession list")
+            write(outdir, name, efetch(meta["accessions"]), meta)
+        elif name in ("suina", "animals10"):
+            if not a.vgorient:
+                sys.exit(f"{name}: pass --vgorient (vgOrient datasets/ directory) or --from-json")
+            d = os.path.join(a.vgorient, "suina" if name == "suina" else "10_animals")
             fa = "".join(open(os.path.join(d, f)).read().strip() + "\n"
                          for f in sorted(os.listdir(d)) if f.endswith((".fasta", ".fa", ".fna")))
-            write(outdir, name, fa, {"source": d})
+            accs = [line[1:].split()[0] for line in fa.splitlines() if line.startswith(">")]
+            sub = os.path.basename(os.path.normpath(d))
+            write(outdir, name, fa, {"source": f"vgOrient repository, datasets/{sub}", "accessions": accs})
         elif name in ("apes6", "mammals22"):
             accs = APES6 if name == "apes6" else MAMMALS22
             write(outdir, name, efetch(accs), {"source": "Jorgensen 2024 thesis", "accessions": accs})

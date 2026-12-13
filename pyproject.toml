@@ -9,10 +9,23 @@ description = "Rotate and orient circular genomes consistently before multiple s
 readme = "README.md"
 requires-python = ">=3.8"
 dependencies = ["numpy>=1.17"]
-license = {text = "MIT"}
+authors = [
+    {name = "Alexandra Balicki"},
+    {name = "André Jørgensen"},
+    {name = "Nicola Vogel"},
+    {name = "Joshua Rubin"},
+    {name = "Shilpa Garg"},
+    {name = "Peter Wad Sackett"},
+    {name = "Gabriel Renaud"},
+]
+keywords = ["bioinformatics", "circular genomes", "mitogenomes", "variation graph", "vg", "multiple sequence alignment"]
 
 [project.optional-dependencies]
 test = ["pytest"]
+
+[project.urls]
+Homepage = "https://github.com/grenaud/pandia"
+Repository = "https://github.com/grenaud/pandia"
 
 [project.scripts]
 pandia = "pandia.cli:main"

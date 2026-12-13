@@ -1,6 +1,6 @@
 {
-  "root": "/home/gabriel/projects/panthous/bench_data/sim_root.fasta",
-  "empirical_dir": "/home/gabriel/projects/panthous/bench_data/empirical",
+  "root": "bench_data/sim_root.fasta",
+  "empirical_dir": "bench_data/empirical",
   "tools": ["pandia", "mars"],
   "timeout_s": 7200,
   "msa": true,

@@ -62,7 +62,7 @@ def kmer_codes(seq: str, k: int, circular: bool = True) -> Tuple[np.ndarray, np.
 
 
 def _mix(x: np.ndarray) -> np.ndarray:
-    """splitmix64 finaliser, vectorised (used for bottom-s sketches)."""
+    """splitmix64 finalizer, vectorized (used for bottom-s sketches)."""
     with np.errstate(over="ignore"):
         x = x.astype(np.uint64)
         x = (x ^ (x >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
