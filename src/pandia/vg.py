@@ -69,8 +69,9 @@ def physical_memory() -> int:
 def find_vg(explicit: Optional[str] = None) -> str:
     """The vg binary: --vg if given, else $PANDIA_VG if set, else vg on PATH. A binary that
     is named explicitly must exist and be executable; it is never replaced by another vg. A
-    name without a directory part (e.g. "vg") that is not an executable file in the current
-    directory is looked up on PATH, as a shell would."""
+    name without a directory part (e.g. "vg") is taken from the current directory if an
+    executable file of that name is there, else looked up on PATH. An empty value counts as
+    not given."""
     for cand, source in ((explicit, "--vg"), (os.environ.get("PANDIA_VG"), "PANDIA_VG")):
         if cand:
             if os.path.isfile(cand) and os.access(cand, os.X_OK):

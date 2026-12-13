@@ -102,7 +102,7 @@ mafft --auto out/mito.fasta > aligned.fasta
 | `-i`, `--input FASTA` | (required) | multi-FASTA of circular sequences (optionally `.gz`) |
 | `-o`, `--output PREFIX` | (required) | output prefix, e.g. `out/mito`: writes `out/mito.fasta`, `out/mito.report.tsv`, ... (the directory is created if missing) |
 | `-t`, `--threads THREADS` | 4 | number of threads given to vg |
-| `--vg VG` | `$PANDIA_VG`, else `vg` on `PATH` | path to the vg binary |
+| `--vg VG` | `$PANDIA_VG`, else `vg` on `PATH` | vg binary (a path, or a name looked up on `PATH`); a binary named by `--vg` or `PANDIA_VG` must exist, with no fallback to another vg |
 | `-v`, `--verbose` | off | give twice (`-vv`) for debug logging |
 | `--version` | | print the version and exit |
 | `-h`, `--help` | | print the help and exit |

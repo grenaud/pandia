@@ -26,7 +26,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="output prefix, e.g. out/mito: writes out/mito.fasta, out/mito.report.tsv, ... "
                         "(the directory is created if missing)")
     p.add_argument("-t", "--threads", type=int, default=4)
-    p.add_argument("--vg", help="path to the vg binary (default: $PANDIA_VG or vg on PATH)")
+    p.add_argument("--vg", help="vg binary: a path, or a name looked up on PATH (default: $PANDIA_VG if set, else vg "
+                        "on PATH); a binary named here or in $PANDIA_VG must exist, there is no fallback")
     g = p.add_argument_group("guide tree")
     g.add_argument("-k", "--kmer", type=int, help="k-mer size for distances (default: automatic)")
     g.add_argument("--sketch", type=int, help="bottom-s sketch size (default: exact for < 500 kb)")
