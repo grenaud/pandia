@@ -111,7 +111,11 @@ def graph_seq(seq: str) -> str:
     from the code's circular sequence context, so that the same genome given in any
     rotation or on either strand gets the same graph sequence once put in the same frame:
     graph_seq(rotate(s, r)) == rotate(graph_seq(s), r) and
-    graph_seq(revcomp(s)) == revcomp(graph_seq(s)) (see _resolve).
+    graph_seq(revcomp(s)) == revcomp(graph_seq(s)) (see _resolve). The only exception is
+    a circle that equals its own reverse complement around a code (e.g. all N, S or W),
+    where no strand can be preferred; this cannot happen with real genomes. The cost
+    grows with the square of the length of a run of self-complementary codes (N, S, W),
+    e.g. ~0.2 s for a 5 kb N run, so the pipeline computes it once per sequence.
     vg drops or splits N runs, which breaks the one-to-one correspondence between a path
     and its input; the output is always cut from the original sequence, so the
     substituted bases never reach the user."""

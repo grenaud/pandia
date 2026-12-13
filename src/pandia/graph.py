@@ -86,10 +86,10 @@ def locate(path_seq: str, original: str, probe: int = 32) -> Tuple[str, int]:
     """Find (strand, r) such that path_seq is a rotation of original (strand '+')
     or of its reverse complement (strand '-'): path_seq[i] == X[(i + r) % L].
 
-    vg replaces N/IUPAC codes by graph bases during augmentation and may resolve
-    ambiguous positions next to variants differently, so the match is scored by
-    mismatches at A/C/G/T positions of the input and the best candidate is accepted
-    if it has few mismatches."""
+    Path bases at ambiguity-code positions of the input come from graph_seq (or from
+    vg), and vg may represent positions next to variants slightly differently, so the
+    match is scored by mismatches at A/C/G/T positions of the input only and the best
+    candidate is accepted if it has few mismatches."""
     L = len(original)
     if len(path_seq) != L:
         raise ValueError(f"path length {len(path_seq)} != input length {L}")

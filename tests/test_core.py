@@ -354,8 +354,17 @@ def test_graph_seq_complementary_codes_resolve_complementarily():
     assert h[len(s) - 1 - 100] == {"A": "T", "G": "C"}[g[100]]      # R -> A|G, Y -> T|C
 
 
+def test_graph_seq_self_complementary_circle_is_the_documented_exception():
+    """All-N (its own reverse complement everywhere): resolved to valid bases, but no strand
+    can be preferred, so strand invariance cannot hold there (documented in graph_seq)."""
+    from pandia.seqio import graph_seq
+    g = graph_seq("N" * 40)
+    assert len(g) == 40 and set(g) <= set("ACGT")
+    assert graph_seq("N" * 40) == g
+
+
 # ---------------------------------------------------------------- start check
-from pandia.kmers import local_start_offset  # noqa: E402
+from pandia.kmers import flank_start_offsets, frame_offset, local_start_offset  # noqa: E402
 
 
 def _diverged(s, seed, fast=(4000, 8000)):
@@ -411,13 +420,22 @@ def test_check_starts_flags_only_real_displacements():
     assert stub.n_start_flags == 1
 
 
-def test_check_starts_ignores_mirrored_inversions_at_the_start():
-    """Two relatives whose partial inversions both span the start (with different centers)
-    share a collinear but displaced k-mer cluster there; the whole-sequence estimate keeps
-    such a start from being flagged."""
+def _run_check_starts(seqs, D=None, **kw):
     import types
     from pandia.pipeline import Options, Pandia, SeqResult
     from pandia.seqio import Record
+    n = len(seqs)
+    recs = [Record(f"s{x}", f"s{x}", t) for x, t in enumerate(seqs)]
+    res = [SeqResult(name=r.name, index=x) for x, r in enumerate(recs)]
+    stub = types.SimpleNamespace(o=Options(), D=np.ones((n, n)) - np.eye(n) if D is None else D)
+    Pandia._check_starts(stub, recs, res, **kw)
+    return res, stub
+
+
+def test_check_starts_ignores_mirrored_inversions_at_the_start():
+    """Two relatives whose partial inversions both span the start (with different centers)
+    share a collinear but displaced k-mer cluster there, on both sides of the start; the
+    other relatives keep the median at 0, so neither start is flagged."""
     root = rseq(16000, 301)
 
     def inv(t, a, b):                  # invert circular segment [a, b) (a may be negative)
@@ -428,10 +446,57 @@ def test_check_starts_ignores_mirrored_inversions_at_the_start():
     seqs[0] = inv(seqs[0], -1000, 1000)
     seqs[1] = inv(seqs[1], -700, 1500)
     assert local_start_offset(seqs[1], seqs[0])[0] not in range(-250, 251)   # spurious local cluster
-    recs = [Record(f"s{x}", f"s{x}", t) for x, t in enumerate(seqs)]
-    res = [SeqResult(name=r.name, index=x) for x, r in enumerate(recs)]
     D = np.ones((4, 4)) - np.eye(4)
     D[0, 1] = D[1, 0] = 0.1
-    stub = types.SimpleNamespace(o=Options(), D=D)
-    Pandia._check_starts(stub, recs, res, n_rel=1)
+    res, _ = _run_check_starts(seqs, D)
     assert not any(r.note.startswith("start disagrees") for r in res)
+    assert all(abs(int(r.kmer_start_diff)) <= 5 for r in res)
+
+
+@pytest.mark.parametrize("shift", [400, -400, 800])
+def test_check_starts_detects_displacement_masked_by_length_change(shift):
+    """A real displacement plus an equal length change far from the start: the
+    whole-sequence estimate is ~0, but both sides of the start agree on the displacement."""
+    root = rseq(16000, 81)
+    seqs = [_diverged(root, 90 + 10 * x) for x in range(5)]
+    t = seqs[4]
+    t = t[:3600] + t[3600 + shift:] if shift > 0 else t[:3600] + rseq(-shift, 85) + t[3600:]
+    seqs[4] = rotate(t, -shift)
+    assert abs(_signed_q0(frame_offset(seqs[0], seqs[4]), len(seqs[4]))) <= 5     # masked globally
+    res, stub = _run_check_starts(seqs)
+    assert [r.note.startswith("start disagrees") for r in res] == [False] * 4 + [True]
+    assert abs(int(res[4].kmer_start_diff) - shift) <= 5
+    assert stub.n_start_flags == 1
+
+
+def _signed_q0(fo, L):
+    return fo[1] if fo[1] <= L // 2 else fo[1] - L
+
+
+def test_flank_start_offsets_disagree_on_indel_at_the_cut():
+    s = rseq(16000, 91)
+    q = _diverged(s, 92)[:-300]                     # q lacks the 300 bp just before the start
+    left, right = flank_start_offsets(s, q)
+    assert abs(left - 300) <= 5 and abs(right) <= 5
+
+
+def test_local_evidence_requires_non_overlapping_anchors():
+    """A single chance match of a few bp more than k must not pass as several anchors."""
+    hits = sum(local_start_offset(rseq(16000, 1000 + x), rseq(16000, 5000 + x), k=11) is not None
+               for x in range(60))
+    assert hits == 0
+    s = rseq(16000, 95)
+    t = rseq(16000, 96)
+    t = t[:500] + s[100:118] + t[518:]               # one 18 bp exact match near both starts
+    assert local_start_offset(s, t, k=11) is None
+
+
+def test_check_starts_notes_missing_local_evidence():
+    """Homologous sequences whose start regions are unrelated: no flag, but a note."""
+    root = rseq(16000, 401)
+    seqs = [rseq(1600, 410 + x) + mutate(root[1600:-1600], 0.02, 420 + x) + rseq(1600, 430 + x)
+            for x in range(3)]
+    res, stub = _run_check_starts(seqs)
+    assert all(r.kmer_start_diff == "NA" for r in res)
+    assert all("start not checked (no local k-mer evidence" in r.note for r in res)
+    assert stub.n_start_flags == 0

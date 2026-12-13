@@ -288,25 +288,9 @@ def minority_strand_run(seq: str, other: str, k: int = 15, window: int = 500, st
     return longest_flag_run(f == 1, len(seq), window, step)
 
 
-def local_start_offset(ref: str, q: str, k: int = 15, window: int = 1500, n_near: int = 20,
-                       tol: int = 25, min_anchors: int = 5) -> Optional[Tuple[int, int]]:
-    """Offset of q's start relative to ref's start, from k-mer anchors near the starts.
-
-    Both sequences are circular and in the same orientation (e.g. two outputs). Anchors
-    are k-mers unique in both sequences. An anchor is local if it lies within `window`
-    bp of ref's start (it then gives the position in q of ref's start, d = qi - fi) or of
-    q's start (it gives minus the position in ref of q's start); each d is taken
-    circularly in (-L/2, L/2]. Only the `n_near` anchors closest to either start are kept,
-    so the estimate comes from the side of the cut nearest to it and is not shifted by
-    length differences elsewhere on the circle (global diagonal voting projects anchors
-    across the circle and then reports the length difference of, e.g., a control region).
-    The offset is the median d of the largest cluster (d within +-tol bp) of those
-    anchors; positive means q starts d bp before the base homologous to ref's start.
-
-    Returns (offset, n_supporting_anchors), or None if fewer than `min_anchors` local
-    anchors agree (no local evidence)."""
-    Lf, Lq = len(ref), len(q)
-    if Lf < k or Lq < k:
+def _shared_unique_anchors(ref: str, q: str, k: int) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """Positions (in ref, in q) of the k-mers that occur exactly once in each sequence."""
+    if len(ref) < k or len(q) < k:
         return None
     bad = np.uint64(0xFFFFFFFFFFFFFFFF)
 
@@ -318,33 +302,106 @@ def local_start_offset(ref: str, q: str, k: int = 15, window: int = 1500, n_near
 
     cf, pf = unique(ref)
     cq, pq = unique(q)
-    common, i_f, i_q = np.intersect1d(cf, cq, assume_unique=True, return_indices=True)
-    if common.size == 0:
+    _, i_f, i_q = np.intersect1d(cf, cq, assume_unique=True, return_indices=True)
+    if i_f.size == 0:
         return None
-    fi = pf[i_f].astype(np.int64)
-    qi = pq[i_q].astype(np.int64)
-    fs = np.where(fi <= Lf // 2, fi, fi - Lf)            # signed circular coordinates
-    qs = np.where(qi <= Lq // 2, qi, qi - Lq)
+    return pf[i_f].astype(np.int64), pq[i_q].astype(np.int64)
+
+
+def _signed(x: np.ndarray, L: int) -> np.ndarray:
+    """Circular coordinates (or differences) taken in (-L/2, L/2]."""
+    x = x % L
+    return np.where(x <= L // 2, x, x - L)
+
+
+def _nearest_disjoint(fi: np.ndarray, dist: np.ndarray, L: int, k: int, n: int) -> np.ndarray:
+    """Indices of up to n anchors, closest first (by `dist`), whose k-mers do not overlap
+    in ref (circular start positions fi at least k apart): overlapping anchors are one
+    exact match, so counting them separately would let a single chance match of k+4 bp
+    pass as 5 anchors."""
+    kept: List[int] = []
+    for a in np.argsort(dist, kind="stable"):
+        p = fi[a]
+        if all(min((p - fi[b]) % L, (fi[b] - p) % L) >= k for b in kept):
+            kept.append(int(a))
+            if len(kept) == n:
+                break
+    return np.asarray(kept, dtype=np.int64)
+
+
+def _largest_cluster(d: np.ndarray, tol: int, min_n: int) -> Optional[Tuple[int, int]]:
+    """(median, size) of the largest group of values within a 2*tol window, or None if
+    it has fewer than min_n values."""
+    if d.size < min_n:
+        return None
+    d = np.sort(d)
+    hi = np.searchsorted(d, d + 2 * tol, side="right")
+    cnt = hi - np.arange(d.size)
+    a = int(np.argmax(cnt))
+    if int(cnt[a]) < min_n:
+        return None
+    return int(np.median(d[a:hi[a]])), int(cnt[a])
+
+
+def local_start_offset(ref: str, q: str, k: int = 15, window: int = 1500, n_near: int = 20,
+                       tol: int = 25, min_anchors: int = 5) -> Optional[Tuple[int, int]]:
+    """Offset of q's start relative to ref's start, from k-mer anchors near the starts.
+
+    Both sequences are circular and in the same orientation (e.g. two outputs). Anchors
+    are k-mers unique in both sequences. An anchor is local if it lies within `window`
+    bp of ref's start (it then gives the position in q of ref's start, d = qi - fi) or of
+    q's start (it gives minus the position in ref of q's start); each d is taken
+    circularly in (-L/2, L/2]. Only the `n_near` non-overlapping anchors closest to
+    either start are kept, so the estimate comes from the side of the cut nearest to it
+    and is not shifted by length differences elsewhere on the circle (global diagonal
+    voting projects anchors across the circle and then reports the length difference of,
+    e.g., a control region). The offset is the median d of the largest cluster (d within
+    +-tol bp) of those anchors; positive means q starts d bp before the base homologous
+    to ref's start.
+
+    Returns (offset, n_supporting_anchors), or None if fewer than `min_anchors`
+    non-overlapping local anchors agree (no local evidence)."""
+    an = _shared_unique_anchors(ref, q, k)
+    if an is None:
+        return None
+    fi, qi = an
+    Lf, Lq = len(ref), len(q)
+    fs = _signed(fi, Lf)
+    qs = _signed(qi, Lq)
     near_f = np.abs(fs) <= window
     near_q = np.abs(qs) <= window
     # anchor near ref's start: position in q of ref's start; else minus the position in
     # ref of q's start (the two agree when the anchor is near both starts)
-    d_f = (qi - fs) % Lq
-    d_f = np.where(d_f <= Lq // 2, d_f, d_f - Lq)
-    d_q = (fi - qs) % Lf
-    d_q = -np.where(d_q <= Lf // 2, d_q, d_q - Lf)
-    loc = near_f | near_q
-    if int(loc.sum()) < min_anchors:
+    d = np.where(near_f, _signed(qi - fs, Lq), -_signed(fi - qs, Lf))
+    loc = np.nonzero(near_f | near_q)[0]
+    if loc.size < min_anchors:
         return None
-    d = np.where(near_f, d_f, d_q)[loc]
     dist = np.minimum(np.where(near_f, np.abs(fs), window + 1),
                       np.where(near_q, np.abs(qs), window + 1))[loc]
-    order = np.argsort(dist, kind="stable")[:n_near]
-    d = np.sort(d[order])
-    # largest cluster: most anchors within a 2*tol window of d values
-    hi = np.searchsorted(d, d + 2 * tol, side="right")
-    cnt = hi - np.arange(d.size)
-    a = int(np.argmax(cnt))
-    if int(cnt[a]) < min_anchors:
-        return None
-    return int(np.median(d[a:hi[a]])), int(cnt[a])
+    sel = loc[_nearest_disjoint(fi[loc], dist, Lf, k, n_near)]
+    return _largest_cluster(d[sel], tol, min_anchors)
+
+
+def flank_start_offsets(ref: str, q: str, k: int = 15, window: int = 1500, n_side: int = 10,
+                        tol: int = 25, min_anchors: int = 3) -> Tuple[Optional[int], Optional[int]]:
+    """Position in q of ref's start (as in local_start_offset), estimated separately from
+    the anchors on the left (ref positions -window..-1) and on the right (0..window) of
+    ref's start: the `n_side` non-overlapping anchors closest to the start on each side,
+    median of their largest cluster (d within +-tol bp, at least `min_anchors`).
+
+    A real displacement of q's start shifts both flanks alike, while a length change at
+    or next to the cut makes them disagree. Returns (left, right); None for a side
+    without enough evidence."""
+    an = _shared_unique_anchors(ref, q, k)
+    if an is None:
+        return None, None
+    fi, qi = an
+    Lf, Lq = len(ref), len(q)
+    fs = _signed(fi, Lf)
+    d = _signed(qi - fs, Lq)
+    out: List[Optional[int]] = []
+    for side in (np.nonzero((fs < 0) & (fs >= -window))[0], np.nonzero((fs >= 0) & (fs <= window))[0]):
+        sel = side[_nearest_disjoint(fi[side], np.abs(fs[side]), Lf, k, n_side)] if side.size else side
+        c = _largest_cluster(d[sel], tol, min_anchors)
+        out.append(None if c is None else c[0])
+    return out[0], out[1]

@@ -17,8 +17,8 @@ from . import __version__
 from .gam import AlnSummary, aligned_pairs, summarize
 from .graph import Graph, PathIndex, input_to_path, locate, parse_gfa, path_to_input, project
 from .graph import relative_strand as graph_relative_strand
-from .kmers import (KmerProfile, auto_k, conserved_origin, distance_matrix, frame_offset, local_start_offset,
-                    longest_flag_run, strand_window_flags)
+from .kmers import (KmerProfile, auto_k, conserved_origin, distance_matrix, flank_start_offsets, frame_offset,
+                    local_start_offset, longest_flag_run, strand_window_flags)
 from .kmers import relative_strand as kmer_strand
 from .seqio import Record, graph_seq, read_fasta, revcomp, rotate, vg_safe, write_fasta
 from .tree import ladder_order
@@ -225,7 +225,14 @@ class Pandia:
         self._seed_id = sid
         self._seed_ids = [sid]
         fa = os.path.join(work, f"{sid}.fa")
-        seed_seq = graph_seq(recs[seed].seq)
+        gseq: Dict[int, str] = {}       # graph_seq of each record, computed once (retries reuse it)
+
+        def graph_seq_of(i: int) -> str:
+            if i not in gseq:
+                gseq[i] = graph_seq(recs[i].seq)
+            return gseq[i]
+
+        seed_seq = graph_seq_of(seed)
         if self.o.conserved_origin and self.profiles and not self.profiles[0].sketch:
             org = conserved_origin(seed_seq, [p for j, p in enumerate(self.profiles) if j != seed], self.kmer_k)
             seed_seq = rotate(seed_seq, org)
@@ -275,7 +282,7 @@ class Pandia:
                 os.remove(src)
             queries = {}
             for i in batch:
-                q = graph_seq(recs[i].seq)
+                q = graph_seq_of(i)
                 if self.o.prerotate != "never":
                     q = self._kmer_frame(i, q)
                 queries[ids[i]] = q
@@ -777,19 +784,30 @@ class Pandia:
 
     def _check_starts(self, recs, res, n_rel: int = 4) -> None:
         """Independent check of every start against the outputs of its closest relatives.
-        Orientation: k-mer diagonal voting (frame_offset) of the whole sequences. Start: the
-        offset of the relative's first base in this output, from two estimates per relative:
-          local  (local_start_offset) k-mer anchors near the two starts only; not shifted by
-                 length differences elsewhere on the circle (global voting is: it projects
-                 anchors across e.g. a control region and reports its length difference),
-                 but rearrangements near the start (partial inversions in both sequences)
-                 can make a spurious collinear cluster;
-          global (frame_offset) the most voted diagonal of the whole sequences.
-        Each failure mode only inflates the offset, while a real displacement shifts both, so
-        a relative contributes the smaller-magnitude estimate; relatives without local
-        evidence do not contribute. The median is reported in kmer_start_diff and flagged
-        above start_check_bp. Large offsets reveal starts projected through wrongly aligned
-        graph regions."""
+        Orientation: k-mer diagonal voting (frame_offset) of the whole sequences; only
+        relatives with same-strand evidence there are used for the start. Start: the
+        position in this output of the relative's first base, per relative from
+          flanks  (flank_start_offsets) k-mer anchors on each side of the relative's start,
+                  estimated separately (k=15, else k=11). When both sides agree (within
+                  50 bp) their mean is used: a real displacement shifts both sides alike,
+                  and anchors this close to the start are not shifted by length differences
+                  elsewhere on the circle, which shift the whole-sequence estimate (it
+                  projects anchors across, e.g., a control region and reports its length
+                  difference).
+          otherwise the smallest in magnitude of the estimates available: each side
+                  alone, the pooled local estimate (local_start_offset, anchors near either
+                  start) and the whole-sequence one (frame_offset). Sides that disagree or
+                  lack evidence point to a length change at the cut, a divergent region next
+                  to it or a rearrangement near it (partial inversions spanning both starts
+                  make a displaced collinear cluster), where no estimate is reliable alone;
+                  a real displacement shifts them all.
+        The median over relatives is reported in kmer_start_diff and flagged above
+        start_check_bp; without local evidence from any relative the start is noted as not
+        checked (kmer_start_diff NA) but not flagged. Relatives that carry partial
+        inversions spanning the start can still give a displaced estimate on both sides,
+        so with such inversions (see 'possible partial inversion') a single relative can
+        mislead and the reported size is only indicative. Large offsets reveal starts
+        projected through wrongly aligned graph regions."""
         outs = {i: vg_safe(_output_seq(recs[i].seq, res[i])) for i in range(len(recs))
                 if "not rotated" not in res[i].note}
         self.n_start_flags = 0
@@ -800,17 +818,26 @@ class Pandia:
             for j in sorted((j for j in outs if j != i), key=lambda j: (self.D[i, j], j))[:n_rel]:
                 fo = frame_offset(outs[j], outs[i], k=15) or \
                     frame_offset(outs[j], outs[i], k=11, min_votes=10)
-                g = None
-                if fo is not None:
-                    if fo[0] != "+":
-                        opp += 1
-                        continue
-                    same += 1
-                    g = fo[1] if fo[1] <= L // 2 else fo[1] - L
+                if fo is None:
+                    continue
+                if fo[0] != "+":
+                    opp += 1
+                    continue
+                same += 1
+                fl = flank_start_offsets(outs[j], outs[i], k=15)
+                if not _sides_agree(fl):
+                    f11 = flank_start_offsets(outs[j], outs[i], k=11)
+                    if _sides_agree(f11) or None in fl:
+                        fl = f11
+                if _sides_agree(fl):
+                    offs.append(int(round((fl[0] + fl[1]) / 2)))
+                    continue
                 lo = local_start_offset(outs[j], outs[i], k=15) or \
                     local_start_offset(outs[j], outs[i], k=11)
-                if lo is not None:
-                    offs.append(lo[0] if g is None or abs(lo[0]) <= abs(g) else g)
+                local = [x for x in (fl[0], fl[1], lo[0] if lo else None) if x is not None]
+                if local:         # without local evidence the relative does not contribute
+                    g = fo[1] if fo[1] <= L // 2 else fo[1] - L
+                    offs.append(min(local + [g], key=abs))
             if opp > same:
                 self.n_start_flags += 1
                 res[i].note = (res[i].note + "; " if res[i].note else "") + \
@@ -819,7 +846,9 @@ class Pandia:
                             recs[i].name)
                 continue
             if not offs:
-                if same:          # kmer_start_diff stays NA
+                if same:          # kmer_start_diff stays NA; not a flag
+                    res[i].note = (res[i].note + "; " if res[i].note else "") + \
+                        "start not checked (no local k-mer evidence near the start)"
                     log.info("%s: start not checked (no local k-mer evidence near the start)", recs[i].name)
                 continue
             d = int(np.median(offs))
@@ -959,6 +988,11 @@ class Pandia:
         }
         with open(paths["run"], "w") as fh:
             json.dump(meta, fh, indent=1, default=str)
+
+
+def _sides_agree(fl, tol: int = 50) -> bool:
+    """Both flank estimates of a start (flank_start_offsets) exist and agree within tol bp."""
+    return fl[0] is not None and fl[1] is not None and abs(fl[0] - fl[1]) <= tol
 
 
 def _output_seq(seq: str, r: "SeqResult") -> str:
