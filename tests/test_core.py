@@ -285,3 +285,32 @@ def test_cli_output_prefix_not_directory(tmp_path, capsys):
     assert sorted(paths.values()) == sorted(
         ["out/mito.fasta", "out/mito.report.tsv", "out/mito.tree.nwk", "out/mito.order.txt",
          "out/mito.distances.tsv", "out/mito.gfa", "out/mito.run.json"])
+
+
+def test_cli_output_must_not_overwrite_input_or_directory(tmp_path, capsys, caplog):
+    import os
+    from pandia.cli import build_parser, main
+    from pandia.pipeline import check_prefix
+    inp = tmp_path / "genomes.fasta"
+    inp.write_text(">a\nACGT\n")
+    prefix = str(tmp_path / "genomes")
+    with pytest.raises(ValueError, match="overwrite the input"):
+        check_prefix(prefix, (str(inp),))
+    rel = os.path.relpath(prefix)                          # same file through another spelling
+    with pytest.raises(ValueError, match="overwrite the input"):
+        check_prefix(rel, (str(inp),))
+    with pytest.raises(SystemExit) as e:                   # rejected before vg is looked up
+        main(["-i", str(inp), "-o", prefix, "--vg", "/nonexistent/vg"])
+    assert e.value.code == 2
+    assert "overwrite the input" in capsys.readouterr().err
+    check_prefix(str(tmp_path / "out"), (str(inp),))
+    os.mkdir(tmp_path / "x.gfa")                           # a derived output path is a directory
+    with pytest.raises(ValueError, match="existing directory"):
+        check_prefix(str(tmp_path / "x"))
+    with pytest.raises(SystemExit):                        # no ambiguous/abbreviated options
+        build_parser().parse_args(["-i", "in.fasta", "--out", "out/mito"])
+    # a prefix with a FASTA extension is accepted, with a warning (fails later at vg lookup)
+    from pandia.vg import VGError
+    with caplog.at_level("WARNING", logger="pandia"), pytest.raises(VGError):
+        main(["-i", str(inp), "-o", str(tmp_path / "res.fasta"), "--vg", "/nonexistent/vg"])
+    assert "res.fasta.fasta" in caplog.text

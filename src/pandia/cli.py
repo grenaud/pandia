@@ -16,6 +16,7 @@ from .pipeline import Options, Pandia, check_prefix, output_paths
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="pandia",
+        allow_abbrev=False,
         description="Rotate and reverse-complement circular genomes (mitogenomes, plasmids, "
                     "bacteria) so that they share one start and one orientation, ready for "
                     "multiple sequence alignment.")
@@ -81,11 +82,14 @@ def main(argv=None) -> int:
     parser = build_parser()
     a = parser.parse_args(argv)
     try:
-        check_prefix(a.output)
+        check_prefix(a.output, (a.input,))
     except ValueError as e:
         parser.error(str(e))
     logging.basicConfig(level=logging.DEBUG if a.verbose > 1 else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    if a.output.lower().endswith((".fasta", ".fa", ".fna", ".gz")):
+        logging.getLogger("pandia").warning(
+            "-o is a prefix and the extensions are added: writes %s", output_paths(a.output)["fasta"])
     opts = Options(threads=a.threads, vg=a.vg, k=a.kmer, sketch=a.sketch, ladder=a.ladder, order=a.order,
                    start=a.start, min_k=a.min_k, min_w=a.min_w, preset=a.preset, prerotate=a.prerotate,
                    min_identity=a.min_identity, keep_work=a.keep_work, snap=not a.no_snap, batch=a.batch, output_order=a.output_order,

@@ -37,12 +37,19 @@ OUTPUT_SUFFIXES = {
 }
 
 
-def check_prefix(prefix: str) -> None:
-    """Raise ValueError unless prefix is a file prefix (not a directory)."""
+def check_prefix(prefix: str, inputs: Tuple[str, ...] = ()) -> None:
+    """Raise ValueError unless prefix is a file prefix (not a directory) whose output files are
+    not directories and do not overwrite any of the `inputs`."""
     seps = tuple(s for s in (os.sep, os.altsep) if s)
     if not prefix or prefix.endswith(seps) or os.path.isdir(prefix):
         raise ValueError(f"-o is a prefix, e.g. out/mito (writes out/mito.fasta, out/mito.report.tsv, ...); "
                          f"got a directory: {prefix!r}")
+    in_real = {os.path.realpath(f) for f in inputs if f}
+    for path in output_paths(prefix).values():
+        if os.path.isdir(path):
+            raise ValueError(f"output {path} is an existing directory; choose a different -o")
+        if os.path.realpath(path) in in_real:
+            raise ValueError(f"output {path} would overwrite the input file; choose a different -o")
 
 
 def output_paths(prefix: str) -> Dict[str, str]:
@@ -125,7 +132,7 @@ class Pandia:
         Intermediate files go to Options.workdir (kept) or to a temporary directory next to the
         outputs, removed at the end unless Options.keep_work is set."""
         t0 = time.time()
-        check_prefix(prefix)
+        check_prefix(prefix, (fasta,))
         paths = output_paths(prefix)
         outdir = os.path.dirname(prefix)
         if outdir:
