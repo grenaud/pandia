@@ -344,11 +344,20 @@ def test_find_vg_never_replaces_an_explicit_binary(tmp_path, monkeypatch):
         find_vg()
     assert find_vg(str(other)) == str(other)                 # a valid --vg overrides it
     monkeypatch.delenv("PANDIA_VG")
+    monkeypatch.chdir(tmp_path)
+    assert find_vg("vg-1.79") == str(other)                  # a file in the cwd, made absolute
+    assert find_vg("vg") == str(on_path)                     # a bare name is looked up on PATH
+    monkeypatch.setenv("PANDIA_VG", "vg")
+    assert find_vg() == str(on_path)
+    monkeypatch.delenv("PANDIA_VG")
+    for bad in ("nosuch-vg", "vg-noexec", os.path.join(".", "nosuch-vg")):
+        with pytest.raises(VGError, match="--vg"):
+            find_vg(bad)
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    with pytest.raises(VGError, match="--vg"):
+        find_vg("vg")
     with pytest.raises(VGError, match="not found"):
         find_vg()
-    monkeypatch.chdir(tmp_path)
-    assert find_vg("vg-1.79") == str(other)                  # a relative path is made absolute
 
 
 # ---------------------------------------------------------------- ambiguity codes
