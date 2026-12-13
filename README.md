@@ -201,4 +201,4 @@ A preprint is in preparation (bioRxiv). Until it is available, please cite this 
 
 ## License
 
-To be decided.
+MIT; see [LICENSE](LICENSE).
