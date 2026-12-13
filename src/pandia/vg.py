@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from typing import Dict, Iterator, List, Optional
 
@@ -19,30 +20,42 @@ _DP_LIMIT = re.compile(r"Refusing to (?:fill|align)|alignment too big for")
 
 class VGError(RuntimeError):
     """A vg command failed. returncode < 0 means it was killed by that signal (e.g. -9:
-    SIGKILL, typically from the kernel out-of-memory killer)."""
+    SIGKILL, from the kernel out-of-memory killer or from Pandia's own limits). limit is
+    "memory" or "timeout" when Pandia killed it for exceeding one (see VG.run)."""
 
-    def __init__(self, msg: str, returncode: Optional[int] = None, stderr: str = ""):
+    def __init__(self, msg: str, returncode: Optional[int] = None, stderr: str = "",
+                 limit: Optional[str] = None):
         super().__init__(msg)
         self.returncode = returncode
         self.stderr = stderr
+        self.limit = limit
 
     @property
     def out_of_memory(self) -> bool:
-        """Killed by SIGKILL (the kernel OOM killer) or failed to allocate memory."""
+        """Exceeded Pandia's memory cap, killed by SIGKILL (typically the kernel OOM killer)
+        or failed to allocate memory."""
+        if self.limit is not None:
+            return self.limit == "memory"
         return self.returncode == -9 or "bad_alloc" in self.stderr
 
 
-def _data_limit(nbytes: int):
-    """preexec_fn capping the data segment (heap and anonymous mappings) of the child."""
-    def f():
+def _rss_reader(pid: int):
+    """Function returning the resident set size (bytes) of process pid, or None where
+    /proc is not available (the memory cap is then not enforced)."""
+    path = f"/proc/{pid}/statm"
+    try:
+        page = os.sysconf("SC_PAGE_SIZE")
+        open(path).close()
+    except (OSError, ValueError, AttributeError):
+        return None
+
+    def rss() -> int:
         try:
-            import resource
-            soft, hard = resource.getrlimit(resource.RLIMIT_DATA)
-            lim = nbytes if hard == resource.RLIM_INFINITY else min(nbytes, hard)
-            resource.setrlimit(resource.RLIMIT_DATA, (lim, hard))
-        except (ImportError, ValueError, OSError):
-            pass
-    return f
+            with open(path) as fh:
+                return int(fh.read().split()[1]) * page
+        except (OSError, ValueError, IndexError):
+            return 0
+    return rss
 
 
 def physical_memory() -> int:
@@ -66,9 +79,10 @@ class VG:
         self.threads = max(1, int(threads))
         self.snarl_limit = 200
         self.timings: Dict[str, float] = {}
-        # address-space cap for vg giraffe (RLIMIT_DATA, bytes; 0 = none): a pathological
-        # query then fails with bad_alloc instead of exhausting the machine's memory
+        # limits for each vg giraffe call (0 = none): resident memory in bytes and wall-clock
+        # seconds per query in the call; a call exceeding one is killed (see run)
         self.giraffe_mem: int = 0
+        self.giraffe_timeout: float = 0.0
         self.dp_limit_warnings = 0           # giraffe tails/connections refused for DP size
 
     def version(self) -> str:
@@ -76,26 +90,73 @@ class VG:
         return r.stdout.splitlines()[0] if r.stdout else "unknown"
 
     def run(self, args: List[str], out: Optional[str] = None, label: str = "",
-            mem_limit: int = 0) -> subprocess.CompletedProcess:
+            mem_limit: int = 0, timeout: float = 0.0) -> subprocess.CompletedProcess:
+        """Run vg; raise VGError if it fails. mem_limit > 0 (bytes) kills it once its resident
+        memory exceeds that (checked every 0.2 s; Linux /proc only), timeout > 0 (seconds) once
+        it has run that long; either raises VGError with .limit set."""
         cmd = [self.bin] + [str(a) for a in args]
         t0 = time.time()
-        pre = _data_limit(mem_limit) if mem_limit > 0 else None
-        if out:
+        limit = None
+        if mem_limit > 0 or timeout > 0:
+            r, limit = self._run_watched(cmd, out, mem_limit, timeout)
+        elif out:
             with open(out, "wb") as fh:
-                r = subprocess.run(cmd, stdout=fh, stderr=subprocess.PIPE, preexec_fn=pre)
+                r = subprocess.run(cmd, stdout=fh, stderr=subprocess.PIPE)
         else:
-            r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, preexec_fn=pre)
+            r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         dt = time.time() - t0
         key = label or args[0]
         self.timings[key] = self.timings.get(key, 0.0) + dt
-        if r.returncode != 0:
+        if r.returncode != 0 or limit:
             text = r.stderr.decode(errors="replace").strip()
             err = text.splitlines()
-            why = f"killed by signal {-r.returncode}" if r.returncode < 0 else f"exit {r.returncode}"
+            if limit == "memory":
+                why = f"killed: resident memory exceeded the {mem_limit / 2 ** 30:.1f} GB cap"
+            elif limit == "timeout":
+                why = f"killed: still running after {timeout:g} s"
+            else:
+                why = f"killed by signal {-r.returncode}" if r.returncode < 0 else f"exit {r.returncode}"
             raise VGError(f"vg {args[0]} failed ({why}): {' '.join(cmd)}\n" + "\n".join(err[-20:]),
-                          r.returncode, text[-20000:])
+                          r.returncode, text[-20000:], limit)
         log.debug("vg %s %.2fs", " ".join(str(a) for a in args[:3]), dt)
         return r
+
+    @staticmethod
+    def _run_watched(cmd: List[str], out: Optional[str], mem_limit: int, timeout: float):
+        """Run cmd, killing it if it exceeds mem_limit bytes resident or timeout seconds.
+        Returns (CompletedProcess, None | "memory" | "timeout")."""
+        with tempfile.TemporaryFile() as err, \
+                (open(out, "wb") if out else tempfile.TemporaryFile()) as fh:
+            p = subprocess.Popen(cmd, stdout=fh, stderr=err)
+            rss = _rss_reader(p.pid) if mem_limit > 0 else None
+            t0 = time.time()
+            limit = None
+            try:
+                while True:
+                    try:
+                        p.wait(timeout=0.2)
+                        break
+                    except subprocess.TimeoutExpired:
+                        pass
+                    if rss is not None and rss() > mem_limit:
+                        limit = "memory"
+                    elif timeout > 0 and time.time() - t0 > timeout:
+                        limit = "timeout"
+                    if limit:
+                        p.kill()
+                        p.wait()
+                        break
+            except BaseException:          # e.g. KeyboardInterrupt: do not leave giraffe running
+                p.kill()
+                p.wait()
+                raise
+            err.seek(0)
+            stderr = err.read()
+            stdout = b""
+            if not out:
+                fh.seek(0)
+                stdout = fh.read()
+        return subprocess.CompletedProcess(cmd, p.returncode, stdout, stderr), limit
 
     # ------------------------------------------------------------- building blocks
     def construct(self, fasta: str, out: str, max_node: int = 32) -> None:
@@ -125,14 +186,16 @@ class VG:
                   "-o", prefix + ".min", "-t", self.threads, gbz], None, "minimizer")
 
     def giraffe(self, idx: Dict[str, str], fasta: str, out: str, preset: str = "r10",
-                max_dp_cells: int = 0) -> None:
+                max_dp_cells: int = 0, n_queries: int = 1) -> None:
         """max_dp_cells > 0 caps the dynamic-programming matrix of any one tail or
-        between-seed connection (the presets allow up to 8e9 cells, which can need tens of GB)."""
+        between-seed connection (the presets allow up to 8e9 cells). The call runs under
+        self.giraffe_mem and self.giraffe_timeout (x n_queries), see run."""
+        timeout = self.giraffe_timeout * max(1, n_queries) if self.giraffe_timeout > 0 else 0.0
         args = ["giraffe", "-Z", idx["gbz"], "-d", idx["dist"], "-m", idx["min"], "-z", idx["zip"],
                 "-b", preset, "-f", fasta, "-t", self.threads]
         if max_dp_cells and max_dp_cells > 0:
             args += ["--max-dp-cells", int(max_dp_cells)]
-        r = self.run(args, out, "giraffe", self.giraffe_mem)
+        r = self.run(args, out, "giraffe", self.giraffe_mem, timeout)
         for line in r.stderr.decode(errors="replace").splitlines():
             if _DP_LIMIT.search(line):
                 self.dp_limit_warnings += 1

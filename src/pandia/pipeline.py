@@ -78,14 +78,20 @@ class Options:
     retry_max_identity: float = 0.9
     preset: str = "r10"                  # giraffe parameter preset
     # cap on the dynamic-programming cells of any one giraffe tail or between-seed connection
-    # (giraffe --max-dp-cells; 0 = the preset's 8e9). A banded global fill takes ~1.7 bytes per
-    # cell (measured), so 8e9 cells could need ~14 GB per thread; 1e9 (~1.7 GB) still admits
-    # every tail giraffe attempts (<= 30 kb, --max-tail-dp-length: ~1.1 x 30k^2 cells)
+    # (giraffe --max-dp-cells; 0 = the preset's 8e9). Chosen empirically: a banded global fill
+    # took ~1.7 bytes per cell (measured; ~14 GB at 8e9, ~1.7 GB at 1e9). X-drop tail fills
+    # scale with the unrolled graph, not only with the tail length, so 1e9 does refuse some
+    # very large tails (66 on sarcopterygii as deposited, estimated at 1.0e9-6.4e9 cells);
+    # that run's MSA was not worse than with 8e9 (MSA entropy 0.174 vs 0.175), and it had 1
+    # giraffe failure instead of 12 under an 8 GB address-space cap
     max_dp_cells: int = 1_000_000_000
-    # memory cap (GB) for each giraffe call: a query that would need more fails fast and is
-    # handled as unaligned (see Pandia._giraffe). None = min(8 GB, half the physical memory);
-    # 0 = no cap
+    # cap (GB) on the resident memory of each giraffe call: a call exceeding it is killed and
+    # its queries are handled as in Pandia._giraffe (Linux only: read from /proc).
+    # None = min(16 GB, half the physical memory); 0 = no cap
     giraffe_mem_gb: Optional[float] = None
+    # wall-clock limit (seconds per query in the call) for each giraffe call, handled like a
+    # failure; 0 = none
+    giraffe_timeout: float = 0.0
     prerotate: str = "auto"              # auto | always | never
     clip_frac: float = 0.005             # second pass if soft-clipped > max(clip_bp, clip_frac*len)
     clip_bp: int = 50
@@ -135,6 +141,9 @@ class Pandia:
         self.o = opts
         self.vg = VG(opts.vg, opts.threads)
         self.vg.giraffe_mem = giraffe_mem_bytes(opts.giraffe_mem_gb)
+        self.vg.giraffe_timeout = max(0.0, float(opts.giraffe_timeout or 0))
+        if self.vg.giraffe_mem and not os.path.exists("/proc/self/statm"):
+            log.info("the giraffe memory cap is not enforced on this platform (no /proc)")
         self.giraffe_failures: Dict[str, List[str]] = {}   # query id -> reasons, see _giraffe
         self._names: Dict[str, str] = {}                     # query id -> sequence name
         self._probe: Optional[str] = None                    # query that must align, see _giraffe
@@ -470,7 +479,7 @@ class Pandia:
             for n, q in queries.items():
                 fh.write(f">{n}\n{q}\n")
         gam = os.path.join(work, f"q{tag}.gam")
-        self.vg.giraffe(idx, fa, gam, preset or self.o.preset, self.o.max_dp_cells)
+        self.vg.giraffe(idx, fa, gam, preset or self.o.preset, self.o.max_dp_cells, len(queries))
         out: Dict[str, Tuple[AlnSummary, dict]] = {}
         for rec in self.vg.gam_records(gam):
             n = rec.get("name")
@@ -485,7 +494,12 @@ class Pandia:
         try:
             self._giraffe_call(idx, {"pandia_probe": self._probe}, work, f"{tag}_probe", preset)
         except VGError as e:
-            log.error("vg giraffe also fails on a probe from the seed sequence: %s", _vg_why(e))
+            hint = ""
+            if getattr(e, "limit", None) == "memory":
+                hint = " (raise --giraffe-mem, or 0 for no cap)"
+            elif getattr(e, "limit", None) == "timeout":
+                hint = " (raise --giraffe-timeout, or 0 for none)"
+            log.error("vg giraffe also fails on a probe from the seed sequence: %s%s", _vg_why(e), hint)
             return False
         return True
 
@@ -1061,20 +1075,30 @@ class Pandia:
             "n_giraffe_failures": sum(len(v) for v in self.giraffe_failures.values()),
             "n_giraffe_dp_limit_warnings": self.vg.dp_limit_warnings,
             "giraffe_mem_limit_gb": round(self.vg.giraffe_mem / 2 ** 30, 2),
+            "giraffe_timeout_s": self.vg.giraffe_timeout,
         }
         with open(paths["run"], "w") as fh:
             json.dump(meta, fh, indent=1, default=str)
 
 
 def giraffe_mem_bytes(gb: Optional[float]) -> int:
-    """Memory cap for giraffe in bytes (see Options.giraffe_mem_gb); 0 = none."""
+    """Resident-memory cap for each giraffe call in bytes (see Options.giraffe_mem_gb);
+    0 = none. Resident memory, unlike the address space, does not grow with the thread
+    count. On sarcopterygii as deposited no giraffe call exceeded 1.2 GB (4.9 GB with the
+    presets' 8e9 DP cells), while a runaway call grew by ~0.1 GB/s until the kernel killed it
+    at 25.5 GB; the default leaves room for the rest of the machine."""
     if gb is None:
         phys = physical_memory()
-        return min(8 * 2 ** 30, phys // 2) if phys else 8 * 2 ** 30
+        return min(16 * 2 ** 30, phys // 2) if phys else 16 * 2 ** 30
     return int(gb * 2 ** 30) if gb > 0 else 0
 
 
 def _vg_why(e: VGError) -> str:
+    limit = getattr(e, "limit", None)
+    if limit == "memory":
+        return "exceeded the giraffe memory cap"
+    if limit == "timeout":
+        return "exceeded the giraffe time limit"
     rc = getattr(e, "returncode", None)
     why = f"killed by signal {-rc}" if rc is not None and rc < 0 else \
         (f"exit {rc}" if rc is not None else "failed")

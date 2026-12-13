@@ -512,7 +512,7 @@ class _FakeVG:
         self.bad, self.probe_fails, self.bad_at = set(bad), probe_fails, bad_at
         self.calls = []
 
-    def giraffe(self, idx, fasta, out, preset="r10", max_dp_cells=0):
+    def giraffe(self, idx, fasta, out, preset="r10", max_dp_cells=0, n_queries=1):
         from pandia.vg import VGError
         names = [ln[1:].strip() for ln in open(fasta) if ln.startswith(">")]
         self.calls.append((names, idx["min"], max_dp_cells))
@@ -611,37 +611,69 @@ def test_vg_giraffe_passes_dp_cap_and_memory_cap(monkeypatch):
     import types
     from pandia.vg import VG
     v = VG.__new__(VG)
-    v.threads, v.giraffe_mem, v.dp_limit_warnings = 2, 3 << 30, 0
+    v.threads, v.giraffe_mem, v.giraffe_timeout, v.dp_limit_warnings = 2, 3 << 30, 10.0, 0
     seen = []
     err = (b"warning[MinimizerMapper::align_sequence_between]: error:[BandedGlobalAligner] Would need "
            b"to fill 3955430325407 cells but limited to 100000000\n"
            b"warning[MinimizerMapper::find_link_alignment]: BGA alignment too big for 278 bp connection\n"
            b"warning[vg::Watchdog]: slow\n")
-    monkeypatch.setattr(v, "run", lambda args, out=None, label="", mem_limit=0:
-                        seen.append((args, mem_limit)) or types.SimpleNamespace(stderr=err), raising=False)
-    v.giraffe(_IDX, "q.fa", "q.gam", "r10", 1234)
+    monkeypatch.setattr(v, "run", lambda args, out=None, label="", mem_limit=0, timeout=0.0:
+                        seen.append((args, mem_limit, timeout)) or types.SimpleNamespace(stderr=err),
+                        raising=False)
+    v.giraffe(_IDX, "q.fa", "q.gam", "r10", 1234, n_queries=3)
     v.giraffe(_IDX, "q.fa", "q.gam", "r10", 0)
     assert seen[0][0][-2:] == ["--max-dp-cells", 1234] and seen[0][1] == 3 << 30
+    assert seen[0][2] == 30.0 and seen[1][2] == 10.0            # timeout per query in the call
     assert "--max-dp-cells" not in seen[1][0]
     assert v.dp_limit_warnings == 2
 
 
-def test_data_limit_applies_to_child():
-    import subprocess
+def _py_vg():
     import sys
-    from pandia.vg import _data_limit
-    code = "import resource; print(resource.getrlimit(resource.RLIMIT_DATA)[0])"
-    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
-                       preexec_fn=_data_limit(6 << 30))
-    assert int(r.stdout) == 6 << 30
+    from pandia.vg import VG
+    v = VG.__new__(VG)
+    v.bin, v.timings = sys.executable, {}
+    return v
+
+
+@pytest.mark.skipif(not __import__("os").path.exists("/proc/self/statm"), reason="needs /proc")
+def test_vg_run_kills_a_call_over_the_resident_memory_cap(tmp_path):
+    from pandia.vg import VGError
+    v = _py_vg()
+    grow = "import time\nx = []\nfor _ in range(40):\n    x.append(bytearray(10 << 20)); time.sleep(0.05)\ntime.sleep(30)"
+    with pytest.raises(VGError) as e:
+        v.run(["-c", grow], str(tmp_path / "o"), "giraffe", mem_limit=150 << 20)
+    assert e.value.limit == "memory" and e.value.out_of_memory and e.value.returncode == -9
+    assert "resident memory exceeded" in str(e.value)
+    # reserving address space (as giraffe does per thread) without touching it is not counted
+    reserve = "import mmap\nm = mmap.mmap(-1, 1 << 30)\nprint('ok')"
+    assert v.run(["-c", reserve], None, "x", mem_limit=150 << 20).stdout.strip() == b"ok"
+
+
+def test_vg_run_timeout_and_plain_failures(tmp_path):
+    from pandia.vg import VGError
+    v = _py_vg()
+    with pytest.raises(VGError) as e:
+        v.run(["-c", "import time; time.sleep(30)"], str(tmp_path / "o"), "giraffe", timeout=0.5)
+    assert e.value.limit == "timeout" and not e.value.out_of_memory
+    # a watched call that fails on its own keeps its exit code and stderr; output goes to out
+    with pytest.raises(VGError) as e:
+        v.run(["-c", "import sys; print('x'); sys.stderr.write('boom'); sys.exit(3)"],
+              str(tmp_path / "o"), "giraffe", mem_limit=1 << 30, timeout=30)
+    assert e.value.limit is None and e.value.returncode == 3 and e.value.stderr == "boom"
+    assert open(tmp_path / "o").read() == "x\n"
+    r = v.run(["-c", "print('fine')"], None, "x", mem_limit=1 << 30, timeout=30)
+    assert r.returncode == 0 and r.stdout == b"fine\n"
 
 
 def test_giraffe_mem_default_and_failure_reasons():
     from pandia.pipeline import _vg_why, giraffe_mem_bytes
     from pandia.vg import VGError
-    assert 0 < giraffe_mem_bytes(None) <= 8 << 30
+    assert 0 < giraffe_mem_bytes(None) <= 16 << 30
     assert giraffe_mem_bytes(0) == 0 and giraffe_mem_bytes(2.5) == int(2.5 * 2 ** 30)
     assert _vg_why(VGError("x", -9)) == "killed by signal 9, likely out of memory"
+    assert _vg_why(VGError("x", -9, limit="memory")) == "exceeded the giraffe memory cap"
+    assert _vg_why(VGError("x", -9, limit="timeout")) == "exceeded the giraffe time limit"
     assert _vg_why(VGError("x", 134, "Unhandled exception of type St9bad_alloc")) == "exit 134, out of memory"
     assert _vg_why(VGError("x", 1, "error: no such file")) == "exit 1"
 
@@ -651,6 +683,89 @@ def test_cli_giraffe_mem(capsys):
     p = build_parser()
     assert p.parse_args(["-i", "a.fa", "-o", "o", "--giraffe-mem", "4"]).giraffe_mem == 4.0
     assert p.parse_args(["-i", "a.fa", "-o", "o"]).giraffe_mem is None
-    for bad in ("-1", "lots"):
-        with pytest.raises(SystemExit):
-            p.parse_args(["-i", "a.fa", "-o", "o", "--giraffe-mem", bad])
+    assert p.parse_args(["-i", "a.fa", "-o", "o"]).giraffe_timeout == 0
+    assert p.parse_args(["-i", "a.fa", "-o", "o", "--giraffe-timeout", "600"]).giraffe_timeout == 600
+    for opt in ("--giraffe-mem", "--giraffe-timeout"):
+        for bad in ("-1", "lots"):
+            with pytest.raises(SystemExit):
+                p.parse_args(["-i", "a.fa", "-o", "o", opt, bad])
+
+
+class _FakeGraphVG(_FakeVG):
+    """_FakeVG that also 'builds' graphs and indexes (empty files), for _progressive."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.dp_limit_warnings, self.giraffe_mem, self.giraffe_timeout, self.timings = 0, 0, 0.0, {}
+
+    def _touch(self, out):
+        open(out, "w").close()
+
+    def construct(self, fasta, out, max_node=32):
+        self._touch(out)
+
+    def circularize(self, graph, path, out):
+        self._touch(out)
+
+    def chop(self, graph, out):
+        self._touch(out)
+
+    def augment(self, graph, gam, out):
+        self._touch(out)
+
+    def retain_paths(self, graph, names_file, out):
+        self._touch(out)
+
+    def run(self, args, out=None, label=""):
+        if out:
+            self._touch(out)
+
+    def index_for_giraffe(self, graph, prefix, k, w):
+        return {"gbz": prefix + ".gbz", "dist": prefix + ".dist", "min": prefix + ".min",
+                "zip": prefix + ".zip"}
+
+    def version(self):
+        return "fake"
+
+
+@pytest.mark.parametrize("batch", ["1", "2"])
+def test_progressive_query_on_which_giraffe_always_fails(tmp_path, batch):
+    """One sequence makes every giraffe call it is in fail: the run goes on, the sequence
+    founds a new component (or is left unplaced), and report.tsv / run.json record it. With
+    batches of 2 it is first deferred to the next round, and its failures accumulate."""
+    import json
+    from pandia.pipeline import Options, Pandia, SeqResult, output_paths
+    from pandia.seqio import Record
+    seqs = [rseq(1000, 500 + x) for x in range(4)]
+    recs = [Record(f"seq{x}", "", s) for x, s in enumerate(seqs)]
+    ids = [f"s{x:05d}" for x in range(4)]
+    for components, n_found in ((True, 1), (False, 0)):
+        fake = _FakeGraphVG(bad={"s00002"})
+        p = Pandia.__new__(Pandia)
+        p.o = Options(prerotate="never", conserved_origin=False, batch=batch, components=components)
+        p.vg, p.giraffe_failures, p._probe = fake, {}, None
+        p._names = {sid: r.name for sid, r in zip(ids, recs)}
+        p.D = np.ones((4, 4)) - np.eye(4)
+        p.profiles = None
+        res = [SeqResult(r.name, x, length=1000) for x, r in enumerate(recs)]
+        work = tmp_path / f"w{components}"
+        work.mkdir()
+        p._progressive(recs, ids, [0, 1, 2, 3], res, str(work))
+        rounds = 1 if batch == "1" else 2          # deferred once from a batch of 2
+        n_rungs = 1 + len(p.o.retry_k)
+        n_fail = n_rungs * rounds
+        assert len(p.giraffe_failures["s00002"]) == n_fail
+        assert [r.placed for r in res] == [True, True, components, True]
+        assert all(r.identity == 0.97 for k, r in enumerate(res) if k not in (0, 2))
+        note = res[2].note
+        assert ("founded a new graph component" if components else "unplaced: no usable alignment") in note
+        assert f"vg giraffe failed on this sequence {n_fail} time(s) (killed by signal 9, likely out of memory)" in note
+        assert len(p._seed_ids) == 1 + n_found
+        # a failing call with only s00002 left is followed by a probe (which works); in a batch
+        # with a sequence that aligns on its own, no probe is needed
+        assert sum(c[0] == ["pandia_probe"] for c in fake.calls) == n_fail - (rounds if batch == "2" else 0)
+        paths = output_paths(str(tmp_path / f"out{components}"))
+        p._report(res, paths, 1.0)
+        meta = json.load(open(paths["run"]))
+        assert meta["n_giraffe_failures"] == n_fail
+        assert "vg giraffe failed on this sequence" in open(paths["report"]).read()

@@ -68,19 +68,25 @@ def build_parser() -> argparse.ArgumentParser:
                    help="index only the N graph paths nearest to the sequences being aligned "
                         "(plus component seeds); keeps each round's cost flat on large inputs. "
                         "0 = all paths (default 16)")
-    def _gb(v):
-        try:
-            x = float(v)
-        except ValueError:
-            x = -1.0
-        if x >= 0:
-            return x
-        raise argparse.ArgumentTypeError("--giraffe-mem must be a non-negative number of GB")
+    def _nonneg(what):
+        def f(v):
+            try:
+                x = float(v)
+            except ValueError:
+                x = -1.0
+            if x >= 0:
+                return x
+            raise argparse.ArgumentTypeError(f"must be a non-negative number of {what}")
+        return f
 
-    a.add_argument("--giraffe-mem", type=_gb, default=None, metavar="GB",
-                   help="memory cap for each vg giraffe call; a sequence that would need more is "
-                        "treated as unaligned there instead of exhausting the machine's memory "
-                        "(default: min(8, half the physical memory); 0 = no cap)")
+    a.add_argument("--giraffe-mem", type=_nonneg("GB"), default=None, metavar="GB",
+                   help="cap on the resident memory of each vg giraffe call (Linux); a call that "
+                        "exceeds it is killed and its sequences are retried one by one, a sequence "
+                        "that still exceeds it is treated as unaligned there "
+                        "(default: min(16, half the physical memory); 0 = no cap)")
+    a.add_argument("--giraffe-timeout", type=_nonneg("seconds"), default=0.0, metavar="SEC",
+                   help="wall-clock limit for each vg giraffe call, per sequence in the call; "
+                        "handled like --giraffe-mem (default 0 = none)")
     o = p.add_argument_group("output")
     o.add_argument("--output-order", choices=["input", "tree"], default="input")
     o.add_argument("--keep-work", action="store_true",
@@ -107,6 +113,7 @@ def main(argv=None) -> int:
                    start=a.start, min_k=a.min_k, min_w=a.min_w, preset=a.preset, prerotate=a.prerotate,
                    min_identity=a.min_identity, keep_work=a.keep_work, snap=not a.no_snap, batch=a.batch, output_order=a.output_order,
                    max_haplotypes=a.max_haplotypes, giraffe_mem_gb=a.giraffe_mem,
+                   giraffe_timeout=a.giraffe_timeout,
                    workdir=a.workdir)
     res = Pandia(opts).run(a.input, a.output)
     paths = output_paths(a.output)

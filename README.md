@@ -49,7 +49,10 @@ itself. Align its output with the tool of your choice (MAFFT, MUSCLE, Clustal Om
    so N and IUPAC ambiguity codes are preserved in the output.
 10. **Quality control.** Every output is checked against its closest relatives by k-mer
     voting (orientation, start offset, partial inversions); disagreements are flagged in
-    the report (`PREFIX.report.tsv`).
+    the report (`PREFIX.report.tsv`). The start offset (`kmer_start_diff`) is estimated from
+    k-mer anchors near the start, not across the whole circle; when no close relative has
+    such local evidence, the start is not checked: `kmer_start_diff` is `NA`, the note reads
+    "start not checked (no local k-mer evidence near the start)", and it is not flagged.
 
 ## Installation
 
@@ -119,7 +122,8 @@ mafft --auto out/mito.fasta > aligned.fasta
 | `--min-identity MIN_IDENTITY` | 0.5 | minimum identity for an alignment to be used |
 | `--batch BATCH` | `auto` | sequences aligned per graph index build: `auto` (grows with the graph, up to 8) or an integer; 1 = strictly sequential |
 | `--max-haplotypes N` | 16 | index only the N graph paths nearest to the sequences being aligned (plus component seeds); 0 = all paths |
-| `--giraffe-mem GB` | min(8, half the physical memory) | memory cap for each `vg giraffe` call (see [Giraffe failures](#giraffe-failures)); 0 = no cap |
+| `--giraffe-mem GB` | min(16, half the physical memory) | cap on the resident memory of each `vg giraffe` call (Linux; see [Giraffe failures](#giraffe-failures)); 0 = no cap |
+| `--giraffe-timeout SEC` | 0 (none) | wall-clock limit for each `vg giraffe` call, per sequence in the call (see [Giraffe failures](#giraffe-failures)) |
 | **Output** | | |
 | `--output-order {input,tree}` | `input` | order of the sequences in `PREFIX.fasta` |
 | `--keep-work` | off | keep intermediate vg files (in a temporary directory next to the outputs, `PREFIX.pandia_tmp_*`; its path is logged) |
@@ -158,23 +162,28 @@ For `-o PREFIX`:
 
 On rare inputs `vg giraffe` can need far more memory than usual for one sequence: a chain of
 seeds that links positions on both sides of the circular junction makes giraffe unroll the
-cyclic graph into a huge acyclic one before aligning. Pandia bounds this in two ways. Each
-dynamic-programming fill is capped at 1e9 cells (`vg giraffe --max-dp-cells`; the long-read
-presets allow 8e9, about 14 GB at the ~1.7 bytes per cell measured for vg's banded global
-aligner), which still admits every tail giraffe attempts. Each giraffe call also runs under
-a memory cap (`--giraffe-mem`), so it fails within minutes instead of being killed by the
-kernel at the machine's limit.
+cyclic graph into a huge acyclic one before aligning (one such call reached 25.5 GB before the
+kernel killed it). Pandia bounds this in two ways. Each dynamic-programming fill is capped at
+1e9 cells (`vg giraffe --max-dp-cells`; the long-read presets allow 8e9, and vg's banded
+global aligner was measured at ~1.7 bytes per cell, ~14 GB at 8e9). The cap was chosen
+empirically: it refuses some very large X-drop tail alignments (66 on the 136 sarcopterygian
+mitogenomes as deposited) without making the resulting MSA worse than with the presets'
+limit. Each giraffe call is also watched: if its resident memory exceeds `--giraffe-mem`
+(checked every 0.2 s from `/proc`, so only on Linux), it is killed. The cap applies to
+resident memory, not to the address space, which giraffe reserves in proportion to its
+threads. It prevents memory exhaustion but not long run times: a call that runs for a long
+time at modest memory is only stopped by `--giraffe-timeout`, which is off by default.
 
-If a giraffe call fails anyway (non-zero exit or killed), Pandia does not stop. Each
-sequence of the failed call is retried once in its own call; a sequence whose own call also
-fails has no alignment at that step, so the usual retries apply (more sensitive minimizers,
+If a giraffe call fails (non-zero exit, killed, or over one of these limits), Pandia does not
+stop. Each sequence of the failed call is retried once in its own call; a sequence whose own
+call also fails has no alignment at that step, so the usual retries apply (more sensitive minimizers,
 then a later round, and finally a new graph component). Such sequences get a `WARNING` in the
 log and a note in `PREFIX.report.tsv` (`vg giraffe failed on this sequence N time(s) ...`),
 and `PREFIX.run.json` counts the failures (`n_giraffe_failures`) and the tails or connections
 giraffe declined to align because of the cell cap (`n_giraffe_dp_limit_warnings`). If every
 sequence of a call fails on its own and giraffe also fails on a piece of the seed sequence,
-which always aligns, the problem is not the input (for example a broken vg binary or a full
-disk) and Pandia stops with vg's error.
+which always aligns, the problem is not the input (for example a broken vg binary, a full
+disk, or a limit set too low) and Pandia stops with vg's error.
 
 ## Reproducing the benchmark
 
