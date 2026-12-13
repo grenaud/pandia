@@ -686,7 +686,7 @@ def test_cli_giraffe_mem(capsys):
     assert p.parse_args(["-i", "a.fa", "-o", "o"]).giraffe_timeout == 0
     assert p.parse_args(["-i", "a.fa", "-o", "o", "--giraffe-timeout", "600"]).giraffe_timeout == 600
     for opt in ("--giraffe-mem", "--giraffe-timeout"):
-        for bad in ("-1", "lots"):
+        for bad in ("-1", "lots", "inf", "nan"):
             with pytest.raises(SystemExit):
                 p.parse_args(["-i", "a.fa", "-o", "o", opt, bad])
 

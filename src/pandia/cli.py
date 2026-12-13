@@ -74,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
                 x = float(v)
             except ValueError:
                 x = -1.0
-            if x >= 0:
+            if 0 <= x < float("inf"):
                 return x
             raise argparse.ArgumentTypeError(f"must be a non-negative number of {what}")
         return f

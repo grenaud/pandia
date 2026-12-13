@@ -142,6 +142,9 @@ class VG:
                         limit = "memory"
                     elif timeout > 0 and time.time() - t0 > timeout:
                         limit = "timeout"
+                    if limit and p.poll() is not None:
+                        limit = None       # it finished on its own since the last wait
+                        break
                     if limit:
                         p.kill()
                         p.wait()
