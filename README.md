@@ -49,7 +49,7 @@ itself. Align its output with the tool of your choice (MAFFT, MUSCLE, Clustal Om
    so N and IUPAC ambiguity codes are preserved in the output.
 10. **Quality control.** Every output is checked against its closest relatives by k-mer
     voting (orientation, start offset, partial inversions); disagreements are flagged in
-    `report.tsv`.
+    the report (`PREFIX.report.tsv`).
 
 ## Installation
 
@@ -75,27 +75,29 @@ pytest tests
 ## Usage
 
 ```
-pandia genomes.fasta -o out/ -t 8
+pandia -i genomes.fasta -o out/mito -t 8
 ```
 
-The input is a multi-FASTA file (optionally gzipped) of circular sequences with unique names,
-each at least 100 bp long. The rotated and oriented genomes are written to `out/rotated.fasta`,
-in input order by default. Pandia exits with status 2 if some sequence could not be placed in
-the graph; those sequences are still written, rotated by k-mer voting when the evidence
-allows (otherwise only oriented or left as is), and flagged in `report.tsv`.
+The input (`-i`) is a multi-FASTA file (optionally gzipped) of circular sequences with unique
+names, each at least 100 bp long. `-o` is an output prefix: the directory part (`out/`) is
+created if missing, and every output file name starts with the prefix (see
+[Output files](#output-files)). The rotated and oriented genomes are written to
+`out/mito.fasta`, in input order by default. Pandia exits with status 2 if some sequence could
+not be placed in the graph; those sequences are still written, rotated by k-mer voting when the
+evidence allows (otherwise only oriented or left as is), and flagged in `out/mito.report.tsv`.
 
 Then align, for example:
 
 ```
-mafft --auto out/rotated.fasta > aligned.fasta
+mafft --auto out/mito.fasta > aligned.fasta
 ```
 
 ### Command-line options
 
 | Option | Default | Description |
 |---|---|---|
-| `fasta` | (required) | multi-FASTA of circular sequences (optionally `.gz`) |
-| `-o`, `--outdir OUTDIR` | (required) | output directory |
+| `-i`, `--input FASTA` | (required) | multi-FASTA of circular sequences (optionally `.gz`) |
+| `-o`, `--output PREFIX` | (required) | output prefix, e.g. `out/mito`: writes `out/mito.fasta`, `out/mito.report.tsv`, ... (the directory is created if missing) |
 | `-t`, `--threads THREADS` | 4 | number of threads given to vg |
 | `--vg VG` | `$PANDIA_VG`, else `vg` on `PATH` | path to the vg binary |
 | `-v`, `--verbose` | off | give twice (`-vv`) for debug logging |
@@ -118,21 +120,23 @@ mafft --auto out/rotated.fasta > aligned.fasta
 | `--batch BATCH` | `auto` | sequences aligned per graph index build: `auto` (grows with the graph, up to 8) or an integer; 1 = strictly sequential |
 | `--max-haplotypes N` | 16 | index only the N graph paths nearest to the sequences being aligned (plus component seeds); 0 = all paths |
 | **Output** | | |
-| `--output-order {input,tree}` | `input` | order of the sequences in `rotated.fasta` |
-| `--keep-work` | off | keep intermediate vg files |
-| `--workdir WORKDIR` | temporary directory in the output directory, deleted at the end | directory for intermediate files (kept) |
+| `--output-order {input,tree}` | `input` | order of the sequences in `PREFIX.fasta` |
+| `--keep-work` | off | keep intermediate vg files (in a temporary directory next to the outputs, `PREFIX.pandia_tmp_*`; its path is logged) |
+| `--workdir WORKDIR` | temporary directory next to the outputs, deleted at the end | directory for intermediate files (kept) |
 
 ### Output files
 
+For `-o PREFIX`:
+
 | File | Content |
 |---|---|
-| `rotated.fasta` | the input sequences, rotated and reverse-complemented where needed (names and descriptions unchanged) |
-| `report.tsv` | one row per sequence: tree order, whether it was placed in the graph, strand (`-` = reverse-complemented), cut (0-based input coordinate of the first output base), alignment identity and aligned fraction, giraffe passes and minimizer k of the alignment used, graph component, k-mer strand and start checks, and notes/flags |
-| `tree.nwk` | midpoint-rooted, ladderized neighbor-joining guide tree (Newick; not written for fewer than three sequences or with `--order input`) |
-| `order.txt` | order in which the sequences were added to the graph |
-| `distances.tsv` | pairwise Mash distance matrix |
-| `graph.gfa` | final variation graph (GFA) |
-| `run.json` | Pandia and vg versions, options, run time, vg timings, and summary counts |
+| `PREFIX.fasta` | the input sequences, rotated and reverse-complemented where needed (names and descriptions unchanged) |
+| `PREFIX.report.tsv` | one row per sequence: tree order, whether it was placed in the graph, strand (`-` = reverse-complemented), cut (0-based input coordinate of the first output base), alignment identity and aligned fraction, giraffe passes and minimizer k of the alignment used, graph component, k-mer strand and start checks, and notes/flags |
+| `PREFIX.tree.nwk` | midpoint-rooted, ladderized neighbor-joining guide tree (Newick; not written for fewer than three sequences or with `--order input`) |
+| `PREFIX.order.txt` | order in which the sequences were added to the graph |
+| `PREFIX.distances.tsv` | pairwise Mash distance matrix |
+| `PREFIX.gfa` | final variation graph (GFA) |
+| `PREFIX.run.json` | Pandia and vg versions, options, run time, vg timings, and summary counts |
 
 ### Start-position modes
 
@@ -168,7 +172,11 @@ Inputs in `bench_data/`:
 
 Benchmark plans are in `bench/` (`plan_pilot.json`, `plan_full.json`, `plan_scaling.json`).
 Relative input paths in a plan are resolved against `--data-dir` (default: the repository
-root). Re-running a plan resumes where it stopped.
+root). Each case gets a directory in the run directory (for example
+`bench_runs/full/<case_id>/`) with the input, the truth, the Pandia outputs (Pandia is run as
+`pandia -i input.fasta -o <case_id>/pandia/pandia`, so `pandia/pandia.fasta`,
+`pandia/pandia.report.tsv`, ...), the MARS output (`mars/rotated.fasta`) and the evaluations.
+Re-running a plan resumes where it stopped.
 
 ```
 python bench/run_benchmark.py bench/plan_full.json bench_runs/full --jobs 2 --threads 4

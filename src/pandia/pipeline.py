@@ -25,6 +25,30 @@ from .vg import VG, VGError
 
 log = logging.getLogger("pandia")
 
+# output files: PREFIX + suffix
+OUTPUT_SUFFIXES = {
+    "fasta": ".fasta",              # rotated and oriented sequences
+    "report": ".report.tsv",        # one row per sequence
+    "tree": ".tree.nwk",            # guide tree (>= 3 sequences, --order tree)
+    "order": ".order.txt",          # order in which sequences were added to the graph
+    "distances": ".distances.tsv",  # pairwise k-mer distance matrix
+    "gfa": ".gfa",                  # final variation graph
+    "run": ".run.json",             # versions, options, timings, summary counts
+}
+
+
+def check_prefix(prefix: str) -> None:
+    """Raise ValueError unless prefix is a file prefix (not a directory)."""
+    seps = tuple(s for s in (os.sep, os.altsep) if s)
+    if not prefix or prefix.endswith(seps) or os.path.isdir(prefix):
+        raise ValueError(f"-o is a prefix, e.g. out/mito (writes out/mito.fasta, out/mito.report.tsv, ...); "
+                         f"got a directory: {prefix!r}")
+
+
+def output_paths(prefix: str) -> Dict[str, str]:
+    """Paths of the output files for an output prefix (see OUTPUT_SUFFIXES)."""
+    return {key: prefix + suf for key, suf in OUTPUT_SUFFIXES.items()}
+
 
 @dataclass
 class Options:
@@ -94,9 +118,18 @@ class Pandia:
         self.vg = VG(opts.vg, opts.threads)
 
     # ------------------------------------------------------------------ public
-    def run(self, fasta: str, outdir: str) -> List[SeqResult]:
+    def run(self, fasta: str, prefix: str) -> List[SeqResult]:
+        """Rotate and orient the sequences of `fasta`; write PREFIX.fasta, PREFIX.report.tsv,
+        PREFIX.tree.nwk, PREFIX.order.txt, PREFIX.distances.tsv, PREFIX.gfa and PREFIX.run.json
+        (see OUTPUT_SUFFIXES). The directory part of `prefix` is created if missing.
+        Intermediate files go to Options.workdir (kept) or to a temporary directory next to the
+        outputs, removed at the end unless Options.keep_work is set."""
         t0 = time.time()
-        os.makedirs(outdir, exist_ok=True)
+        check_prefix(prefix)
+        paths = output_paths(prefix)
+        outdir = os.path.dirname(prefix)
+        if outdir:
+            os.makedirs(outdir, exist_ok=True)
         recs = read_fasta(fasta)
         if not recs:
             raise ValueError("no sequences in input")
@@ -111,34 +144,37 @@ class Pandia:
         res = [SeqResult(r.name, i, length=len(r.seq)) for i, r in enumerate(recs)]
 
         # 1-3. orientation/rotation-invariant k-mer distances, NJ, ladder order
-        order, profiles, newick = self._order(recs, ids, outdir)
+        order, profiles, newick = self._order(recs, ids, paths)
         self.profiles = profiles
         for pos, i in enumerate(order):
             res[i].order = pos
 
-        work = self.o.workdir or tempfile.mkdtemp(prefix="pandia_", dir=outdir)
+        work = self.o.workdir or tempfile.mkdtemp(prefix=os.path.basename(prefix) + ".pandia_tmp_",
+                                                  dir=outdir or ".")
         os.makedirs(work, exist_ok=True)
         try:
             # 4-6. progressive graph
             graph_file = self._progressive(recs, ids, order, res, work)
-            gfa = os.path.join(outdir, "graph.gfa")
+            gfa = paths["gfa"]
             self.vg.to_gfa(graph_file, gfa)
             # 7. cut and orient
             self._cut(recs, ids, order, res, gfa, profiles, work, graph_file)
         finally:
             if not self.o.keep_work and not self.o.workdir:
                 shutil.rmtree(work, ignore_errors=True)
+            else:
+                log.info("intermediate files kept in %s", work)
 
         outseqs = [_output_seq(r.seq, s) for r, s in zip(recs, res)]
         self._flag_inversions(outseqs, res)
         out_idx = order if self.o.output_order == "tree" else list(range(len(recs)))
         out = [Record(recs[i].name, recs[i].description, outseqs[i]) for i in out_idx]
-        write_fasta(os.path.join(outdir, "rotated.fasta"), out)
-        self._report(res, outdir, time.time() - t0)
+        write_fasta(paths["fasta"], out)
+        self._report(res, paths, time.time() - t0)
         return res
 
     # ------------------------------------------------------------------ steps
-    def _order(self, recs, ids, outdir):
+    def _order(self, recs, ids, paths):
         lengths = [len(r.seq) for r in recs]
         k = self.o.k or auto_k(lengths)
         sketch = self.o.sketch
@@ -150,7 +186,7 @@ class Pandia:
         self.D = D
         self.kmer_k = k
         names = [r.name for r in recs]
-        with open(os.path.join(outdir, "distances.tsv"), "w") as fh:
+        with open(paths["distances"], "w") as fh:
             fh.write("\t" + "\t".join(names) + "\n")
             for i, n in enumerate(names):
                 fh.write(n + "\t" + "\t".join(f"{x:.6f}" for x in D[i]) + "\n")
@@ -162,9 +198,9 @@ class Pandia:
             order = [int(x) for x in leaves]
             # write the tree with real names
             newick = _rename_newick(root, names)
-            with open(os.path.join(outdir, "tree.nwk"), "w") as fh:
+            with open(paths["tree"], "w") as fh:
                 fh.write(newick + "\n")
-        with open(os.path.join(outdir, "order.txt"), "w") as fh:
+        with open(paths["order"], "w") as fh:
             for i in order:
                 fh.write(recs[i].name + "\n")
         return order, profiles, newick
@@ -875,9 +911,9 @@ class Pandia:
         return bi, cB, strand
 
     # ------------------------------------------------------------------ report
-    def _report(self, res: List[SeqResult], outdir: str, elapsed: float) -> None:
+    def _report(self, res: List[SeqResult], paths: Dict[str, str], elapsed: float) -> None:
         cols = list(asdict(res[0]).keys())
-        with open(os.path.join(outdir, "report.tsv"), "w") as fh:
+        with open(paths["report"], "w") as fh:
             fh.write("\t".join(cols) + "\n")
             for r in res:
                 d = asdict(r)
@@ -895,7 +931,7 @@ class Pandia:
             "n_components": getattr(self, "n_components", 1),
             "n_start_flags": getattr(self, "n_start_flags", 0),
         }
-        with open(os.path.join(outdir, "run.json"), "w") as fh:
+        with open(paths["run"], "w") as fh:
             json.dump(meta, fh, indent=1, default=str)
 
 

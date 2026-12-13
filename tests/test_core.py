@@ -249,3 +249,39 @@ def test_haplotype_subset_seeds_then_nearest_round_robin():
     assert Pandia._haplotype_subset(stub, [6, 7], ids) is None     # every placed path fits
     stub.o = Options(max_haplotypes=0)
     assert Pandia._haplotype_subset(stub, [6], ids) is None
+
+
+# ---------------------------------------------------------------- command line (no vg needed)
+def test_cli_requires_input_and_output(capsys):
+    from pandia.cli import build_parser
+    p = build_parser()
+    with pytest.raises(SystemExit) as e:
+        p.parse_args(["-o", "out/mito"])
+    assert e.value.code == 2
+    assert "-i/--input" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        p.parse_args(["-i", "in.fasta"])
+    assert "-o/--output" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        p.parse_args(["in.fasta", "-o", "out/mito"])      # no positional input any more
+    a = p.parse_args(["-i", "in.fasta", "-o", "out/mito"])
+    assert (a.input, a.output) == ("in.fasta", "out/mito")
+
+
+def test_cli_output_prefix_not_directory(tmp_path, capsys):
+    import os
+    from pandia.cli import main
+    from pandia.pipeline import check_prefix, output_paths
+    for bad in (str(tmp_path), str(tmp_path) + os.sep, "newdir" + os.sep):
+        with pytest.raises(ValueError, match="prefix"):
+            check_prefix(bad)
+        with pytest.raises(SystemExit) as e:               # rejected before vg is looked up
+            main(["-i", "in.fasta", "-o", bad, "--vg", "/nonexistent/vg"])
+        assert e.value.code == 2
+        assert "-o is a prefix" in capsys.readouterr().err
+    check_prefix(str(tmp_path / "mito"))
+    check_prefix("mito")
+    paths = output_paths("out/mito")
+    assert sorted(paths.values()) == sorted(
+        ["out/mito.fasta", "out/mito.report.tsv", "out/mito.tree.nwk", "out/mito.order.txt",
+         "out/mito.distances.tsv", "out/mito.gfa", "out/mito.run.json"])

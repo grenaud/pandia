@@ -17,8 +17,9 @@ PLAN.json:
 Relative "root" and "empirical_dir" paths are resolved against --data-dir (default: the
 repository root, the parent of bench/); absolute paths are used as they are.
 Every (case, rep) gets a directory OUTDIR/<case_id>/ with the input, truth, tool
-outputs and evaluations; results are appended to OUTDIR/results.jsonl. Finished
-(case, tool) pairs are skipped, so the script can be re-run to resume.
+outputs (pandia/pandia.fasta, pandia/pandia.report.tsv, ...; mars/rotated.fasta) and
+evaluations; results are appended to OUTDIR/results.jsonl. Finished (case, tool) pairs
+are skipped, so the script can be re-run to resume.
 """
 import argparse
 import concurrent.futures as cf
@@ -146,13 +147,16 @@ def run_tool(tool, d, threads, timeout, vg):
     od = os.path.join(d, tool)
     os.makedirs(od, exist_ok=True)
     log = os.path.join(od, "time.log")
-    # never evaluate the output of an earlier attempt
-    for f in ("rotated.fasta", "report.tsv", "run.json"):
+    # never evaluate the output of an earlier attempt (pandia writes <od>/pandia.*, MARS
+    # <od>/rotated.fasta; report.tsv/run.json are the names of earlier pandia versions)
+    for f in ("rotated.fasta", "report.tsv", "run.json",
+              "pandia.fasta", "pandia.report.tsv", "pandia.run.json"):
         if os.path.exists(os.path.join(od, f)):
             os.remove(os.path.join(od, f))
     if tool == "pandia":
-        cmd = [sys.executable, "-m", "pandia", inp, "-o", od, "-t", str(threads), "--vg", vg]
-        out = os.path.join(od, "rotated.fasta")
+        cmd = [sys.executable, "-m", "pandia", "-i", inp, "-o", os.path.join(od, "pandia"),
+               "-t", str(threads), "--vg", vg]
+        out = os.path.join(od, "pandia.fasta")
     elif tool in ("mars", "mars_exact"):
         out = os.path.join(od, "rotated.fasta")
         cmd = ["mars", "-a", "DNA", "-i", inp, "-o", out, "-m", "1" if tool == "mars_exact" else "0",
@@ -192,7 +196,7 @@ def job(case, tool, plan, outdir, threads, results, vg):
     # complete (those sequences are rotated by k-mer voting) and is evaluated like any other
     ok_rc = (0, 2) if tool == "pandia" else (0,)
     if tool == "pandia" and rc in ok_rc:
-        rep = os.path.join(d, tool, "report.tsv")
+        rep = os.path.join(d, tool, "pandia.report.tsv")
         try:
             with open(rep) as fh:
                 rows = list(csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE))
@@ -217,7 +221,7 @@ def job(case, tool, plan, outdir, threads, results, vg):
     else:
         rec["failed"] = True
     if tool == "pandia":
-        gfa = os.path.join(d, tool, "graph.gfa")
+        gfa = os.path.join(d, tool, "pandia.gfa")
         if plan.get("drop_gfa", True) and os.path.exists(gfa):
             os.remove(gfa)
     with LOCK:

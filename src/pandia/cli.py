@@ -1,4 +1,8 @@
-"""Command-line interface: pandia IN.fasta -o OUTDIR [options]"""
+"""Command-line interface: pandia -i IN.fasta -o PREFIX [options]
+
+Writes PREFIX.fasta (rotated and oriented sequences), PREFIX.report.tsv, PREFIX.tree.nwk,
+PREFIX.order.txt, PREFIX.distances.tsv, PREFIX.gfa and PREFIX.run.json.
+"""
 from __future__ import annotations
 
 import argparse
@@ -6,7 +10,7 @@ import logging
 import sys
 
 from . import __version__
-from .pipeline import Options, Pandia
+from .pipeline import Options, Pandia, check_prefix, output_paths
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -15,8 +19,11 @@ def build_parser() -> argparse.ArgumentParser:
         description="Rotate and reverse-complement circular genomes (mitogenomes, plasmids, "
                     "bacteria) so that they share one start and one orientation, ready for "
                     "multiple sequence alignment.")
-    p.add_argument("fasta", help="multi-FASTA of circular sequences (optionally .gz)")
-    p.add_argument("-o", "--outdir", required=True, help="output directory")
+    p.add_argument("-i", "--input", required=True, metavar="FASTA",
+                   help="multi-FASTA of circular sequences (optionally .gz)")
+    p.add_argument("-o", "--output", required=True, metavar="PREFIX",
+                   help="output prefix, e.g. out/mito: writes out/mito.fasta, out/mito.report.tsv, ... "
+                        "(the directory is created if missing)")
     p.add_argument("-t", "--threads", type=int, default=4)
     p.add_argument("--vg", help="path to the vg binary (default: $PANDIA_VG or vg on PATH)")
     g = p.add_argument_group("guide tree")
@@ -62,7 +69,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "0 = all paths (default 16)")
     o = p.add_argument_group("output")
     o.add_argument("--output-order", choices=["input", "tree"], default="input")
-    o.add_argument("--keep-work", action="store_true", help="keep intermediate vg files")
+    o.add_argument("--keep-work", action="store_true",
+                   help="keep intermediate vg files (in a temporary directory next to the outputs)")
     o.add_argument("--workdir", help="directory for intermediate files (kept)")
     p.add_argument("-v", "--verbose", action="count", default=0)
     p.add_argument("--version", action="version", version=f"pandia {__version__}")
@@ -70,7 +78,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
-    a = build_parser().parse_args(argv)
+    parser = build_parser()
+    a = parser.parse_args(argv)
+    try:
+        check_prefix(a.output)
+    except ValueError as e:
+        parser.error(str(e))
     logging.basicConfig(level=logging.DEBUG if a.verbose > 1 else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     opts = Options(threads=a.threads, vg=a.vg, k=a.kmer, sketch=a.sketch, ladder=a.ladder, order=a.order,
@@ -78,14 +91,15 @@ def main(argv=None) -> int:
                    min_identity=a.min_identity, keep_work=a.keep_work, snap=not a.no_snap, batch=a.batch, output_order=a.output_order,
                    max_haplotypes=a.max_haplotypes,
                    workdir=a.workdir)
-    res = Pandia(opts).run(a.fasta, a.outdir)
+    res = Pandia(opts).run(a.input, a.output)
+    paths = output_paths(a.output)
     n_unplaced = sum(not r.placed for r in res)
     flags = ("inversion", "lower confidence", "low confidence", "disagrees", "not rotated")
     flagged = [r.name for r in res if r.kmer_agrees == "NO" or any(f in r.note for f in flags)]
     print(f"pandia: {len(res)} sequences, {sum(r.strand == '-' for r in res)} reverse-complemented, "
-          f"{n_unplaced} unplaced; output in {a.outdir}/rotated.fasta", file=sys.stderr)
+          f"{n_unplaced} unplaced; output in {paths['fasta']}", file=sys.stderr)
     if flagged:
-        print(f"pandia: check report.tsv for {len(flagged)} flagged sequence(s): {', '.join(flagged[:10])}",
+        print(f"pandia: check {paths['report']} for {len(flagged)} flagged sequence(s): {', '.join(flagged[:10])}",
               file=sys.stderr)
     return 0 if n_unplaced == 0 else 2
 
