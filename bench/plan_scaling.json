@@ -1,0 +1,47 @@
+{
+ "root": "/home/gabriel/projects/panthous/bench_data/sim_root.fasta",
+ "empirical_dir": "/home/gabriel/projects/panthous/bench_data/empirical",
+ "tools": [
+  "pandia",
+  "mars"
+ ],
+ "timeout_s": 28800,
+ "msa": true,
+ "cases": [
+  {
+   "kind": "sim",
+   "n": 10,
+   "depth": 0.1,
+   "mode": "shift_rc",
+   "reps": 1
+  },
+  {
+   "kind": "sim",
+   "n": 20,
+   "depth": 0.1,
+   "mode": "shift_rc",
+   "reps": 1
+  },
+  {
+   "kind": "sim",
+   "n": 40,
+   "depth": 0.1,
+   "mode": "shift_rc",
+   "reps": 1
+  },
+  {
+   "kind": "sim",
+   "n": 80,
+   "depth": 0.1,
+   "mode": "shift_rc",
+   "reps": 1
+  },
+  {
+   "kind": "sim",
+   "n": 160,
+   "depth": 0.1,
+   "mode": "shift_rc",
+   "reps": 1
+  }
+ ]
+}
