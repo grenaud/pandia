@@ -286,3 +286,65 @@ def minority_strand_run(seq: str, other: str, k: int = 15, window: int = 500, st
     if f is None:
         return 0
     return longest_flag_run(f == 1, len(seq), window, step)
+
+
+def local_start_offset(ref: str, q: str, k: int = 15, window: int = 1500, n_near: int = 20,
+                       tol: int = 25, min_anchors: int = 5) -> Optional[Tuple[int, int]]:
+    """Offset of q's start relative to ref's start, from k-mer anchors near the starts.
+
+    Both sequences are circular and in the same orientation (e.g. two outputs). Anchors
+    are k-mers unique in both sequences. An anchor is local if it lies within `window`
+    bp of ref's start (it then gives the position in q of ref's start, d = qi - fi) or of
+    q's start (it gives minus the position in ref of q's start); each d is taken
+    circularly in (-L/2, L/2]. Only the `n_near` anchors closest to either start are kept,
+    so the estimate comes from the side of the cut nearest to it and is not shifted by
+    length differences elsewhere on the circle (global diagonal voting projects anchors
+    across the circle and then reports the length difference of, e.g., a control region).
+    The offset is the median d of the largest cluster (d within +-tol bp) of those
+    anchors; positive means q starts d bp before the base homologous to ref's start.
+
+    Returns (offset, n_supporting_anchors), or None if fewer than `min_anchors` local
+    anchors agree (no local evidence)."""
+    Lf, Lq = len(ref), len(q)
+    if Lf < k or Lq < k:
+        return None
+    bad = np.uint64(0xFFFFFFFFFFFFFFFF)
+
+    def unique(seq):
+        c, _ = kmer_codes_positions(seq, k)
+        pos = np.nonzero(c != bad)[0]
+        codes, idx, cnt = np.unique(c[pos], return_index=True, return_counts=True)
+        return codes[cnt == 1], pos[idx[cnt == 1]]
+
+    cf, pf = unique(ref)
+    cq, pq = unique(q)
+    common, i_f, i_q = np.intersect1d(cf, cq, assume_unique=True, return_indices=True)
+    if common.size == 0:
+        return None
+    fi = pf[i_f].astype(np.int64)
+    qi = pq[i_q].astype(np.int64)
+    fs = np.where(fi <= Lf // 2, fi, fi - Lf)            # signed circular coordinates
+    qs = np.where(qi <= Lq // 2, qi, qi - Lq)
+    near_f = np.abs(fs) <= window
+    near_q = np.abs(qs) <= window
+    # anchor near ref's start: position in q of ref's start; else minus the position in
+    # ref of q's start (the two agree when the anchor is near both starts)
+    d_f = (qi - fs) % Lq
+    d_f = np.where(d_f <= Lq // 2, d_f, d_f - Lq)
+    d_q = (fi - qs) % Lf
+    d_q = -np.where(d_q <= Lf // 2, d_q, d_q - Lf)
+    loc = near_f | near_q
+    if int(loc.sum()) < min_anchors:
+        return None
+    d = np.where(near_f, d_f, d_q)[loc]
+    dist = np.minimum(np.where(near_f, np.abs(fs), window + 1),
+                      np.where(near_q, np.abs(qs), window + 1))[loc]
+    order = np.argsort(dist, kind="stable")[:n_near]
+    d = np.sort(d[order])
+    # largest cluster: most anchors within a 2*tol window of d values
+    hi = np.searchsorted(d, d + 2 * tol, side="right")
+    cnt = hi - np.arange(d.size)
+    a = int(np.argmax(cnt))
+    if int(cnt[a]) < min_anchors:
+        return None
+    return int(np.median(d[a:hi[a]])), int(cnt[a])

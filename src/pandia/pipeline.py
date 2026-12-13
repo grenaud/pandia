@@ -17,7 +17,8 @@ from . import __version__
 from .gam import AlnSummary, aligned_pairs, summarize
 from .graph import Graph, PathIndex, input_to_path, locate, parse_gfa, path_to_input, project
 from .graph import relative_strand as graph_relative_strand
-from .kmers import KmerProfile, auto_k, conserved_origin, distance_matrix, frame_offset, longest_flag_run, strand_window_flags
+from .kmers import (KmerProfile, auto_k, conserved_origin, distance_matrix, frame_offset, local_start_offset,
+                    longest_flag_run, strand_window_flags)
 from .kmers import relative_strand as kmer_strand
 from .seqio import Record, graph_seq, read_fasta, revcomp, rotate, vg_safe, write_fasta
 from .tree import ladder_order
@@ -116,6 +117,7 @@ class SeqResult:
     kmer_agrees: str = "NA"
     component: int = -1      # graph component (0 = the one the start is defined in)
     kmer_start_diff: str = "NA"  # median offset (bp) of the start vs its closest relatives by k-mers
+    #                              (NA: no local k-mer evidence near the start; see _check_starts)
     note: str = ""
 
 
@@ -774,27 +776,42 @@ class Pandia:
                     f"start extrapolated over {pr.extrapolated} bp (start region not shared)"
 
     def _check_starts(self, recs, res, n_rel: int = 4) -> None:
-        """Independent check of every start: k-mer diagonal voting of each output against the
-        outputs of its closest relatives should put the relative's first base at offset ~0.
-        Large median offsets reveal starts projected through wrongly aligned graph regions."""
+        """Independent check of every start against the outputs of its closest relatives.
+        Orientation: k-mer diagonal voting (frame_offset) of the whole sequences. Start: the
+        offset of the relative's first base in this output, from two estimates per relative:
+          local  (local_start_offset) k-mer anchors near the two starts only; not shifted by
+                 length differences elsewhere on the circle (global voting is: it projects
+                 anchors across e.g. a control region and reports its length difference),
+                 but rearrangements near the start (partial inversions in both sequences)
+                 can make a spurious collinear cluster;
+          global (frame_offset) the most voted diagonal of the whole sequences.
+        Each failure mode only inflates the offset, while a real displacement shifts both, so
+        a relative contributes the smaller-magnitude estimate; relatives without local
+        evidence do not contribute. The median is reported in kmer_start_diff and flagged
+        above start_check_bp. Large offsets reveal starts projected through wrongly aligned
+        graph regions."""
         outs = {i: vg_safe(_output_seq(recs[i].seq, res[i])) for i in range(len(recs))
                 if "not rotated" not in res[i].note}
         self.n_start_flags = 0
         for i in outs:
             L = len(outs[i])
             offs = []
-            opp = 0
+            opp = same = 0
             for j in sorted((j for j in outs if j != i), key=lambda j: (self.D[i, j], j))[:n_rel]:
                 fo = frame_offset(outs[j], outs[i], k=15) or \
                     frame_offset(outs[j], outs[i], k=11, min_votes=10)
-                if fo is None:
-                    continue
-                if fo[0] != "+":
-                    opp += 1
-                    continue
-                q0 = fo[1]
-                offs.append(q0 if q0 <= L // 2 else q0 - L)
-            if opp > len(offs):
+                g = None
+                if fo is not None:
+                    if fo[0] != "+":
+                        opp += 1
+                        continue
+                    same += 1
+                    g = fo[1] if fo[1] <= L // 2 else fo[1] - L
+                lo = local_start_offset(outs[j], outs[i], k=15) or \
+                    local_start_offset(outs[j], outs[i], k=11)
+                if lo is not None:
+                    offs.append(lo[0] if g is None or abs(lo[0]) <= abs(g) else g)
+            if opp > same:
                 self.n_start_flags += 1
                 res[i].note = (res[i].note + "; " if res[i].note else "") + \
                     "orientation disagrees with k-mer evidence from its closest relatives"
@@ -802,6 +819,8 @@ class Pandia:
                             recs[i].name)
                 continue
             if not offs:
+                if same:          # kmer_start_diff stays NA
+                    log.info("%s: start not checked (no local k-mer evidence near the start)", recs[i].name)
                 continue
             d = int(np.median(offs))
             res[i].kmer_start_diff = str(d)

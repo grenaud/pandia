@@ -353,3 +353,85 @@ def test_graph_seq_complementary_codes_resolve_complementarily():
     assert h == revcomp(g)
     assert h[len(s) - 1 - 100] == {"A": "T", "G": "C"}[g[100]]      # R -> A|G, Y -> T|C
 
+
+# ---------------------------------------------------------------- start check
+from pandia.kmers import local_start_offset  # noqa: E402
+
+
+def _diverged(s, seed, fast=(4000, 8000)):
+    """Mutate s at 12% except in `fast` (1%): k-mer anchors are then dense far from the start."""
+    a, b = fast
+    return mutate(s[:a], 0.12, seed) + mutate(s[a:b], 0.01, seed + 1) + mutate(s[b:], 0.12, seed + 2)
+
+
+def test_local_start_offset_ignores_length_change_far_from_start():
+    s = rseq(16000, 51)
+    t = _diverged(s, 52)
+    t = t[:4000] + rseq(700, 53) + t[4000:]           # 700 bp longer region far from the start
+    lo = local_start_offset(s, t)
+    assert lo is not None and abs(lo[0]) <= 5
+    # global diagonal voting is dominated by the well-conserved block past the insertion
+    st, q0, _ = frame_offset(s, t, 15)
+    assert st == "+" and abs(q0 - 700) <= 5
+
+
+@pytest.mark.parametrize("shift", [400, -400, 1500])
+def test_local_start_offset_detects_real_displacement(shift):
+    s = rseq(16000, 61)
+    t = _diverged(s, 62)
+    t = t[:4000] + rseq(700, 63) + t[4000:]
+    q = rotate(t, -shift)            # q starts `shift` bp before the base homologous to s[0]
+    lo = local_start_offset(s, q)
+    assert lo is not None and abs(lo[0] - shift) <= 5
+
+
+def test_local_start_offset_no_local_evidence():
+    assert local_start_offset(rseq(16000, 71), rseq(16000, 72)) is None
+
+
+def test_check_starts_flags_only_real_displacements():
+    import types
+    from pandia.pipeline import Options, Pandia, SeqResult
+    from pandia.seqio import Record
+    root = rseq(16000, 81)
+    seqs = []
+    for x in range(5):
+        t = _diverged(root, 90 + 10 * x)
+        if x % 2:
+            t = t[:4000] + rseq(300 * x, 200 + x) + t[4000:]   # length differences far from the start
+        seqs.append(t)
+    seqs[4] = rotate(seqs[4], -400)                          # a genuinely displaced start
+    recs = [Record(f"s{x}", f"s{x}", t) for x, t in enumerate(seqs)]
+    res = [SeqResult(name=r.name, index=x, cut=0, strand="+") for x, r in enumerate(recs)]
+    stub = types.SimpleNamespace(o=Options(), D=np.ones((5, 5)) - np.eye(5))
+    Pandia._check_starts(stub, recs, res)
+    assert [r.note.startswith("start disagrees") for r in res] == [False] * 4 + [True]
+    assert abs(int(res[4].kmer_start_diff) - 400) <= 5
+    assert all(abs(int(r.kmer_start_diff)) <= 5 for r in res[:4])
+    assert stub.n_start_flags == 1
+
+
+def test_check_starts_ignores_mirrored_inversions_at_the_start():
+    """Two relatives whose partial inversions both span the start (with different centers)
+    share a collinear but displaced k-mer cluster there; the whole-sequence estimate keeps
+    such a start from being flagged."""
+    import types
+    from pandia.pipeline import Options, Pandia, SeqResult
+    from pandia.seqio import Record
+    root = rseq(16000, 301)
+
+    def inv(t, a, b):                  # invert circular segment [a, b) (a may be negative)
+        u = rotate(t, a)
+        return rotate(revcomp(u[:b - a]) + u[b - a:], -a)
+
+    seqs = [mutate(root, 0.02, 310 + x) for x in range(4)]
+    seqs[0] = inv(seqs[0], -1000, 1000)
+    seqs[1] = inv(seqs[1], -700, 1500)
+    assert local_start_offset(seqs[1], seqs[0])[0] not in range(-250, 251)   # spurious local cluster
+    recs = [Record(f"s{x}", f"s{x}", t) for x, t in enumerate(seqs)]
+    res = [SeqResult(name=r.name, index=x) for x, r in enumerate(recs)]
+    D = np.ones((4, 4)) - np.eye(4)
+    D[0, 1] = D[1, 0] = 0.1
+    stub = types.SimpleNamespace(o=Options(), D=D)
+    Pandia._check_starts(stub, recs, res, n_rel=1)
+    assert not any(r.note.startswith("start disagrees") for r in res)
