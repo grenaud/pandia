@@ -314,3 +314,42 @@ def test_cli_output_must_not_overwrite_input_or_directory(tmp_path, capsys, capl
     with caplog.at_level("WARNING", logger="pandia"), pytest.raises(VGError):
         main(["-i", str(inp), "-o", str(tmp_path / "res.fasta"), "--vg", "/nonexistent/vg"])
     assert "res.fasta.fasta" in caplog.text
+
+
+# ---------------------------------------------------------------- ambiguity codes
+@pytest.mark.parametrize("seed", range(40))
+def test_graph_seq_invariant_to_rotation_and_strand(seed):
+    """The graph sequence of a genome must not depend on the rotation or strand in which it
+    is given: resolving the input and then rotating/flipping it into a common frame gives
+    the same sequence as resolving the rotated/flipped input."""
+    from pandia.seqio import graph_seq, _IUPAC
+    rng = random.Random(seed)
+    L = rng.randint(50, 3000)
+    s = list(rseq(L, seed + 100))
+    codes = "".join(_IUPAC) + "nrywsU-X"
+    for _ in range(rng.randint(1, 30)):                  # scattered codes and N runs
+        p = rng.randrange(L)
+        run = rng.choice([1, 1, 1, 5, 40])
+        c = rng.choice(codes)
+        for x in range(p, min(L, p + run)):
+            s[x] = c
+    s = "".join(s)
+    g = graph_seq(s)
+    assert len(g) == L and set(g) <= set("ACGT")
+    for a, b in zip(s.upper(), g):
+        a = {"U": "T"}.get(a, a)
+        assert b == a if a in "ACGT" else b in _IUPAC.get(a, "ACGT")
+    for _ in range(5):
+        r = rng.randrange(L)
+        assert graph_seq(rotate(s, r)) == rotate(g, r)
+        assert graph_seq(revcomp(rotate(s, r))) == revcomp(rotate(g, r))
+
+
+def test_graph_seq_complementary_codes_resolve_complementarily():
+    from pandia.seqio import graph_seq
+    s = rseq(500, 7)
+    s = s[:100] + "R" + s[101:200] + "NNNN" + s[204:300] + "S" + s[301:]
+    g, h = graph_seq(s), graph_seq(revcomp(s))
+    assert h == revcomp(g)
+    assert h[len(s) - 1 - 100] == {"A": "T", "G": "C"}[g[100]]      # R -> A|G, Y -> T|C
+

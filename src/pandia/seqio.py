@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import gzip
+import zlib
 from dataclasses import dataclass
 from typing import Iterable, List, TextIO
 
@@ -74,24 +75,52 @@ def write_fasta(path: str, records: Iterable[Record], width: int = 70) -> None:
 
 _IUPAC = {"R": "AG", "Y": "CT", "S": "CG", "W": "AT", "K": "GT", "M": "AC", "B": "CGT",
           "D": "AGT", "H": "ACT", "V": "ACG", "N": "ACGT"}
+_NORM = {c: c for c in "ACGT" + "".join(_IUPAC)}
+_NORM["U"] = "T"
+
+
+def _resolve(s: str, i: int, ext: str) -> str:
+    """Base for the ambiguity code s[i] (s normalized, circular; ext = s * 3).
+
+    The choice depends only on the circular context of i and is strand-symmetric: the
+    smallest window W = s[i-w..i+w] that differs from its reverse complement is found,
+    the base is drawn (crc32 of min(W, rc(W))) from the options of the code read on the
+    strand where the window is lexicographically smaller, and complemented back if that
+    strand is the reverse one. A rotation of s leaves W unchanged; the reverse complement
+    of s turns W into rc(W) at the mirrored position, which yields the complementary base."""
+    L = len(s)
+    w = 8
+    while True:
+        w = min(w, L)
+        W = ext[L + i - w:L + i + w + 1]
+        R = W.translate(_COMP)[::-1]
+        if W != R or w >= L:          # W == R at w >= L: palindromic circle, no strand to prefer
+            break
+        w *= 2
+    fwd = W <= R
+    canon = W if fwd else R
+    code = s[i] if fwd else s[i].translate(_COMP)
+    opts = _IUPAC[code]
+    b = opts[zlib.crc32(canon.encode()) % len(opts)]
+    return b if fwd else b.translate(_COMP)
 
 
 def graph_seq(seq: str) -> str:
-    """Sequence used to build/align the graph: ambiguity codes (N included) are replaced by a
-    compatible base chosen deterministically from the position. vg drops or splits N runs,
-    which breaks the one-to-one correspondence between a path and its input; the output is
-    always cut from the original sequence, so the substituted bases never reach the user."""
+    """Sequence used to build/align the graph: ambiguity codes (N included; U is read as T,
+    any other character as N) are replaced by a compatible base chosen deterministically
+    from the code's circular sequence context, so that the same genome given in any
+    rotation or on either strand gets the same graph sequence once put in the same frame:
+    graph_seq(rotate(s, r)) == rotate(graph_seq(s), r) and
+    graph_seq(revcomp(s)) == revcomp(graph_seq(s)) (see _resolve).
+    vg drops or splits N runs, which breaks the one-to-one correspondence between a path
+    and its input; the output is always cut from the original sequence, so the
+    substituted bases never reach the user."""
     s = seq.upper()
     if all(c in "ACGT" for c in s):
         return s
-    out = []
-    for i, c in enumerate(s):
-        if c in "ACGT":
-            out.append(c)
-        else:
-            opts = _IUPAC.get(c, "ACGT")
-            out.append(opts[(i * 2654435761 >> 7) % len(opts)])
-    return "".join(out)
+    s = "".join(_NORM.get(c, "N") for c in s)
+    ext = s * 3
+    return "".join(c if c in "ACGT" else _resolve(s, i, ext) for i, c in enumerate(s))
 
 
 def vg_safe(seq: str) -> str:
