@@ -67,9 +67,16 @@ def physical_memory() -> int:
 
 
 def find_vg(explicit: Optional[str] = None) -> str:
-    for cand in (explicit, os.environ.get("PANDIA_VG"), shutil.which("vg")):
-        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
-            return os.path.abspath(cand)
+    """The vg binary: --vg if given, else $PANDIA_VG if set, else vg on PATH. A binary that
+    is named explicitly must exist and be executable; it is never replaced by another vg."""
+    for cand, source in ((explicit, "--vg"), (os.environ.get("PANDIA_VG"), "PANDIA_VG")):
+        if cand:
+            if os.path.isfile(cand) and os.access(cand, os.X_OK):
+                return os.path.abspath(cand)
+            raise VGError(f"vg binary given by {source} not found or not executable: {cand}")
+    cand = shutil.which("vg")
+    if cand:
+        return os.path.abspath(cand)
     raise VGError("vg binary not found: pass --vg, set PANDIA_VG, or put vg on PATH")
 
 

@@ -316,6 +316,41 @@ def test_cli_output_must_not_overwrite_input_or_directory(tmp_path, capsys, capl
     assert "res.fasta.fasta" in caplog.text
 
 
+def test_find_vg_never_replaces_an_explicit_binary(tmp_path, monkeypatch):
+    """--vg and $PANDIA_VG must name a usable binary; a wrong one is an error, not a silent
+    fallback to another vg on PATH (which may be a different version)."""
+    import os
+    from pandia.vg import VGError, find_vg
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    on_path = bindir / "vg"
+    other = tmp_path / "vg-1.79"
+    not_exec = tmp_path / "vg-noexec"
+    for f, mode in ((on_path, 0o755), (other, 0o755), (not_exec, 0o644)):
+        f.write_text("#!/bin/sh\n")
+        f.chmod(mode)
+    monkeypatch.setenv("PATH", str(bindir))
+    monkeypatch.delenv("PANDIA_VG", raising=False)
+    assert find_vg() == str(on_path)                         # PATH as the last resort
+    assert find_vg(str(other)) == str(other)
+    for bad in (str(tmp_path / "missing"), str(not_exec), str(tmp_path)):
+        with pytest.raises(VGError, match="--vg"):
+            find_vg(bad)
+    monkeypatch.setenv("PANDIA_VG", str(other))
+    assert find_vg() == str(other)                           # $PANDIA_VG before PATH
+    assert find_vg(str(on_path)) == str(on_path)             # --vg before $PANDIA_VG
+    monkeypatch.setenv("PANDIA_VG", str(tmp_path / "missing"))
+    with pytest.raises(VGError, match="PANDIA_VG"):
+        find_vg()
+    assert find_vg(str(other)) == str(other)                 # a valid --vg overrides it
+    monkeypatch.delenv("PANDIA_VG")
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    with pytest.raises(VGError, match="not found"):
+        find_vg()
+    monkeypatch.chdir(tmp_path)
+    assert find_vg("vg-1.79") == str(other)                  # a relative path is made absolute
+
+
 # ---------------------------------------------------------------- ambiguity codes
 @pytest.mark.parametrize("seed", range(40))
 def test_graph_seq_invariant_to_rotation_and_strand(seed):
