@@ -145,7 +145,7 @@ def relative_strand(a: KmerProfile, b: KmerProfile) -> Tuple[str, int, int]:
 # ---------------------------------------------------------------- frames
 
 def conserved_origin(seq: str, profiles: List["KmerProfile"], k: int, window: int = 300) -> int:
-    """Position in seq at the centre of the window whose canonical k-mers are shared
+    """Position in seq at the center of the window whose canonical k-mers are shared
     by the most other sequences (used to put the graph's circular junction in a
     conserved region). Uses the profiles' exact canonical sets (not sketches)."""
     fwd, rev = kmer_codes_positions(seq, k)
