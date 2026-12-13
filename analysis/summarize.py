@@ -1,6 +1,6 @@
 """Summarize pandia (final code, bench_runs/full_v3) vs MARS (bench_runs/full) and the input baseline.
 
-usage: summarize.py [--pandia-run DIR] [--mars-run DIR]   (writes a TSV table and verdicts to stdout)
+usage: summarize.py [--pandia-run DIR] [--mars-run DIR] [--mars-rerun DIR]   (writes a TSV table and verdicts to stdout)
 """
 import argparse, json, collections, os, statistics as st, sys
 ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
@@ -8,6 +8,9 @@ ap.add_argument('--pandia-run', default='bench_runs/full_v3',
                 help='run_benchmark.py output directory with the pandia results (default: %(default)s)')
 ap.add_argument('--mars-run', default='bench_runs/full',
                 help='run_benchmark.py output directory with the MARS and raw-input results (default: %(default)s)')
+ap.add_argument('--mars-rerun', default='bench_runs/mars_rerun',
+                help='MARS runs repeated alone; they replace the same cases from --mars-run; ignored if absent '
+                     '(default: %(default)s)')
 A = ap.parse_args()
 def load(p, tool):
     out = {}
@@ -17,6 +20,8 @@ def load(p, tool):
     return out
 P = load(os.path.join(A.pandia_run, 'results.jsonl'), 'pandia'); M = load(os.path.join(A.mars_run, 'results.jsonl'), 'mars')
 I = load(os.path.join(A.mars_run, 'results.jsonl'), 'input')
+if os.path.exists(os.path.join(A.mars_rerun, 'results.jsonl')):
+    M.update(load(os.path.join(A.mars_rerun, 'results.jsonl'), 'mars'))
 def group(r):
     if r['kind'] == 'sim': return f"sim n{r['n']} d{r['depth']} {r['mode']}"
     return f"emp {r['dataset']} {r['mode']}"

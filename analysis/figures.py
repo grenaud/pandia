@@ -1,10 +1,12 @@
 """Manuscript figures from the benchmark results.
 
-Pandia: bench_runs/full_v3 (final code); MARS and the raw-input baseline: bench_runs/full.
-Writes OUTDIR/fig_sim.{pdf,png}, fig_emp.{pdf,png} and, if the scaling run exists,
-fig_scaling.{pdf,png}.
+Pandia: bench_runs/full_v3 (final code); MARS and the raw-input baseline: bench_runs/full, with the
+MARS cases of bench_runs/mars_rerun (repeated alone) replacing the same cases. Writes
+OUTDIR/fig_sim.{pdf,png}, fig_emp.{pdf,png} and, if the scaling run exists, fig_scaling.{pdf,png}
+(MARS from bench_runs/scaling, Pandia from bench_runs/scaling_v3 if present).
 
-usage: figures.py [--pandia-run DIR] [--mars-run DIR] [--scaling-run DIR] [-o OUTDIR]
+usage: figures.py [--pandia-run DIR] [--mars-run DIR] [--mars-rerun DIR] [--scaling-run DIR]
+                  [--scaling-pandia-run DIR] [-o OUTDIR]
 """
 import argparse, json, os, collections, statistics as st
 import matplotlib
@@ -13,6 +15,7 @@ import matplotlib.pyplot as plt
 
 OUT = "figures"           # set from the command line in main
 SCALING = "bench_runs/scaling"
+SCALING_PANDIA = "bench_runs/scaling_v3"
 R = {}
 
 # reference palette: categorical slots 1-2; the raw input is a neutral reference, not a series
@@ -136,6 +139,9 @@ def fig_scaling():
     if not os.path.exists(path):
         return False
     S = {t: load(path, t) for t in ("pandia", "mars")}
+    path_p = os.path.join(SCALING_PANDIA, "results.jsonl")
+    if os.path.exists(path_p):
+        S["pandia"] = load(path_p, "pandia")
     if not all(S.values()):
         return False
     fig, axes = plt.subplots(1, 2, figsize=(6.8, 2.6))
@@ -166,23 +172,31 @@ def fig_scaling():
 
 
 def main():
-    global OUT, SCALING
+    global OUT, SCALING, SCALING_PANDIA
     ap = argparse.ArgumentParser(description="Benchmark figures (PDF and PNG).")
     ap.add_argument("--pandia-run", default="bench_runs/full_v3",
                     help="run_benchmark.py output directory with the pandia results (default: %(default)s)")
     ap.add_argument("--mars-run", default="bench_runs/full",
                     help="run_benchmark.py output directory with the MARS and raw-input results "
                          "(default: %(default)s)")
+    ap.add_argument("--mars-rerun", default="bench_runs/mars_rerun",
+                    help="MARS runs repeated alone; they replace the same cases from --mars-run; ignored "
+                         "if absent (default: %(default)s)")
     ap.add_argument("--scaling-run", default="bench_runs/scaling",
                     help="run_benchmark.py output directory of the scaling plan; skipped if absent "
                          "(default: %(default)s)")
+    ap.add_argument("--scaling-pandia-run", default="bench_runs/scaling_v3",
+                    help="Pandia-only rerun of the scaling plan; replaces the Pandia results of "
+                         "--scaling-run; ignored if absent (default: %(default)s)")
     ap.add_argument("-o", "--outdir", default="figures", help="output directory (default: %(default)s)")
     a = ap.parse_args()
-    OUT, SCALING = a.outdir, a.scaling_run
+    OUT, SCALING, SCALING_PANDIA = a.outdir, a.scaling_run, a.scaling_pandia_run
     os.makedirs(OUT, exist_ok=True)
     R.update({"pandia": load(os.path.join(a.pandia_run, "results.jsonl"), "pandia"),
               "mars": load(os.path.join(a.mars_run, "results.jsonl"), "mars"),
               "input": load(os.path.join(a.mars_run, "results.jsonl"), "input")})
+    if os.path.exists(os.path.join(a.mars_rerun, "results.jsonl")):
+        R["mars"].update(load(os.path.join(a.mars_rerun, "results.jsonl"), "mars"))
     fig_sim()
     fig_emp()
     print("scaling figure:", fig_scaling())

@@ -214,20 +214,28 @@ Re-running a plan resumes where it stopped.
 python bench/run_benchmark.py bench/plan_full.json bench_runs/full --jobs 2 --threads 4
 python bench/run_benchmark.py bench/plan_scaling.json bench_runs/scaling --jobs 1 --threads 4
 python bench/run_benchmark.py bench/plan_full.json bench_runs/full_v3 --tools pandia --jobs 2 --threads 4
+python bench/run_benchmark.py bench/plan_scaling.json bench_runs/scaling_v3 --tools pandia --jobs 1 --threads 4
+python bench/run_benchmark.py bench/plan_full.json bench_runs/mars_rerun --tools mars --jobs 2 --threads 4 \
+    --only '^emp_(sarcopterygii_shift_r0|sarcopterygii_shift_rc_r0|eutheria_shift_rc_r0|tetrapoda_shift_r0)$'
 ```
 
 Use `--jobs 1` for timing-quality runs. `--tools pandia` runs only Pandia (for example into a
 new output directory after a code change), and `--vg` sets the vg binary. The third command is
 the Pandia-only rerun with the final code: the summaries and figures below read Pandia results
-from it (`--pandia-run`), and MARS results and the raw-input baseline from `bench_runs/full`.
+from it (`--pandia-run`), and MARS results and the raw-input baseline from `bench_runs/full`. The
+fourth reruns the scaling plan with the final code (`--scaling-pandia-run`; MARS is taken from
+`bench_runs/scaling`). The fifth repeats the four MARS runs of `bench_runs/full` that overlapped
+other runs; their results replace those of `bench_runs/full` (`--mars-rerun`).
 
 Summaries and figures (defaults shown):
 
 ```
-python analysis/summarize.py --pandia-run bench_runs/full_v3 --mars-run bench_runs/full
+python analysis/summarize.py --pandia-run bench_runs/full_v3 --mars-run bench_runs/full \
+    --mars-rerun bench_runs/mars_rerun
 python analysis/pairwise_identity.py --run bench_runs/full
 python analysis/figures.py --pandia-run bench_runs/full_v3 --mars-run bench_runs/full \
-    --scaling-run bench_runs/scaling -o figures
+    --mars-rerun bench_runs/mars_rerun --scaling-run bench_runs/scaling \
+    --scaling-pandia-run bench_runs/scaling_v3 -o figures
 ```
 
 ## Citation
