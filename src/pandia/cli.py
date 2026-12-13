@@ -32,10 +32,11 @@ def build_parser() -> argparse.ArgumentParser:
                         "the largest graph component if the seed cannot be aligned to the others "
                         "[default]; "
                         "ref:NAME: start/orientation of sequence NAME; "
-                        "anchor: longest node shared once by all sequences; "
+                        "anchor: longest node shared once by the most sequences; "
                         "motif:FASTA: start of a gene/motif (e.g. tRNA-Phe, COX1, dnaA)")
     s.add_argument("--no-snap", action="store_true",
-                   help="do not move the start to the nearest node shared by all sequences")
+                   help="do not move the start to the nearest node shared by the most sequences "
+                        "(all of them when such a node exists)")
     a = p.add_argument_group("graph alignment (vg giraffe)")
     a.add_argument("--min-k", type=int, default=19, help="minimizer k (default 19)")
     a.add_argument("--min-w", type=int, default=5, help="minimizer window (default 5)")

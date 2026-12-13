@@ -24,8 +24,9 @@ itself. Align its output with the tool of your choice (MAFFT, MUSCLE, Clustal Om
    the left, recursively. The left-to-right leaf order is the order in which genomes are added
    to the graph, so each genome is added after its close relatives.
 5. **Seed graph.** The leftmost genome (the seed) is linearized at its most conserved window
-   (the region whose k-mers are shared by the most other genomes), turned into a graph with
-   `vg construct` and closed with `vg circularize`.
+   (the region whose k-mers are shared by the most other genomes) for inputs under 500 kb, and
+   kept as cut in the input otherwise; it is turned into a graph with `vg construct` and
+   closed with `vg circularize`.
 6. **Progressive alignment.** The remaining genomes are aligned to the current graph with
    `vg giraffe`, in tree order and in small batches, and added with `vg augment`. Before
    alignment, each genome is rotated and oriented into the graph frame by k-mer voting against
@@ -35,12 +36,13 @@ itself. Align its output with the tool of your choice (MAFFT, MUSCLE, Clustal Om
    graph component), which keeps the cost of each round roughly constant
    (`--max-haplotypes`).
 8. **Retry ladder.** Alignments that are clipped (for example at the circular junction) are
-   realigned after rotating the genome to the seed origin; poor alignments are retried with
-   increasingly sensitive minimizers ((k, w) = (19, 5), then (15, 3), then (13, 2)). A
+   realigned after rotating the genome to the seed origin; poor or partial alignments are
+   retried with increasingly sensitive minimizers ((k, w) = (19, 5), then (15, 3), then
+   (13, 2)), and high-identity partial alignments go straight to the most sensitive setting. A
    genome that still cannot be aligned founds a new, disconnected graph component, whose
    start is later tied to the main component by k-mer voting.
 9. **Cut at a common start.** The start (by default the start of the seed, moved to the
-   nearest node shared by all genomes) is projected through the graph onto the path of every
+   nearest node shared by the most genomes, all of them when such a node exists) is projected through the graph onto the path of every
    genome. The original input sequence is then rotated and, if needed, reverse-complemented,
    so N and IUPAC ambiguity codes are preserved in the output.
 10. **Quality control.** Every output is checked against its closest relatives by k-mer
@@ -77,8 +79,8 @@ pandia genomes.fasta -o out/ -t 8
 The input is a multi-FASTA file (optionally gzipped) of circular sequences with unique names,
 each at least 100 bp long. The rotated and oriented genomes are written to `out/rotated.fasta`,
 in input order by default. Pandia exits with status 2 if some sequence could not be placed in
-the graph; those sequences are still written, rotated by k-mer voting, and flagged in
-`report.tsv`.
+the graph; those sequences are still written, rotated by k-mer voting when the evidence
+allows (otherwise only oriented or left as is), and flagged in `report.tsv`.
 
 Then align, for example:
 
@@ -104,7 +106,7 @@ mafft --auto out/rotated.fasta > aligned.fasta
 | `--order {tree,input}` | `tree` | order in which sequences are added to the graph |
 | **Start position** | | |
 | `--start START` | `seed` | `seed`, `ref:NAME`, `anchor` or `motif:FASTA` (see [Start-position modes](#start-position-modes)) |
-| `--no-snap` | off | do not move the start to the nearest node shared by all sequences |
+| `--no-snap` | off | do not move the start to the nearest node shared by the most sequences (all of them when such a node exists) |
 | **Graph alignment (vg giraffe)** | | |
 | `--min-k MIN_K` | 19 | minimizer k |
 | `--min-w MIN_W` | 5 | minimizer window |
@@ -134,11 +136,12 @@ mafft --auto out/rotated.fasta > aligned.fasta
 
 - `--start seed` (default): the start and orientation of the seed (the leftmost genome of
   the ladderized tree). If the seed is not in the largest graph component, the founder of the
-  largest component is used instead. The start is moved to the nearest node shared by all
-  sequences unless `--no-snap` is given.
+  largest component is used instead. The start is moved to the nearest node shared by the
+  most sequences (all of them when such a node exists) unless `--no-snap` is given.
 - `--start ref:NAME`: the start and orientation of the sequence named `NAME`. The start is
-  moved to the nearest node shared by all sequences only if that is at most 100 bp away.
-- `--start anchor`: the start of the longest graph node shared once by all sequences.
+  moved to the nearest node shared by the most sequences only if that is at most 100 bp away.
+- `--start anchor`: the start of the longest graph node shared once by the most sequences
+  (all of them when such a node exists).
 - `--start motif:FASTA`: the start of a gene or motif (for example tRNA-Phe or COX1 for
   mitogenomes, dnaA for bacterial chromosomes), given as the first sequence of `FASTA`. The
   motif is aligned to the final graph; the output starts at its first base, on its strand
@@ -168,10 +171,13 @@ root). Re-running a plan resumes where it stopped.
 ```
 python bench/run_benchmark.py bench/plan_full.json bench_runs/full --jobs 2 --threads 4
 python bench/run_benchmark.py bench/plan_scaling.json bench_runs/scaling --jobs 1 --threads 4
+python bench/run_benchmark.py bench/plan_full.json bench_runs/full_v2 --tools pandia --jobs 2 --threads 4
 ```
 
 Use `--jobs 1` for timing-quality runs. `--tools pandia` runs only Pandia (for example into a
-new output directory after a code change), and `--vg` sets the vg binary.
+new output directory after a code change), and `--vg` sets the vg binary. The third command is
+the Pandia-only rerun with the final code: the summaries and figures below read Pandia results
+from it (`--pandia-run`), and MARS results and the raw-input baseline from `bench_runs/full`.
 
 Summaries and figures (defaults shown):
 

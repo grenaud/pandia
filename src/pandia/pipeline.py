@@ -59,7 +59,7 @@ class Options:
     # seeds: index and alignment cost grow with the number of haplotypes. 0 = all paths
     max_haplotypes: int = 16
     snap_max: int = 100                  # max bp the start may move in ref:/motif: modes
-    snap: bool = True                    # move the start to the nearest node shared by all sequences
+    snap: bool = True                    # move the start to the nearest node shared by the most sequences
     output_order: str = "input"          # input | tree
     workdir: Optional[str] = None
 
