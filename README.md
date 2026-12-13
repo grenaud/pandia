@@ -8,6 +8,8 @@ the genomes with an alignment-free k-mer guide tree, builds a variation graph pr
 with [vg](https://github.com/vgteam/vg), and cuts every genome at the position homologous to a
 common start. The output is a FASTA file ready to be passed to an MSA tool.
 
+![Pandia overview: input genomes cut at arbitrary positions and on either strand are ordered by a k-mer tree, added one by one to a vg graph, and written out with one common start and strand.](docs/overview.svg)
+
 **Scope.** Pandia rotates, flips and writes FASTA ready for MSA; it does not compute the MSA
 itself. Align its output with the tool of your choice (MAFFT, MUSCLE, Clustal Omega, ...).
 
