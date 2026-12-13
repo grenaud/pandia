@@ -166,7 +166,7 @@ cyclic graph into a huge acyclic one before aligning (one such call reached 25.5
 kernel killed it). Pandia bounds this in two ways. Each dynamic-programming fill is capped at
 1e9 cells (`vg giraffe --max-dp-cells`; the long-read presets allow 8e9, and vg's banded
 global aligner was measured at ~1.7 bytes per cell, ~14 GB at 8e9). The cap was chosen
-empirically: it refuses some very large X-drop tail alignments (66 on the 136 sarcopterygian
+empirically: it refuses some very large X-drop tail alignments (65 on the 136 sarcopterygian
 mitogenomes as deposited) without making the resulting MSA worse than with the presets'
 limit. Each giraffe call is also watched: if its resident memory exceeds `--giraffe-mem`
 (checked every 0.2 s from `/proc`, so only on Linux), it is killed. The cap applies to
@@ -213,7 +213,7 @@ Re-running a plan resumes where it stopped.
 ```
 python bench/run_benchmark.py bench/plan_full.json bench_runs/full --jobs 2 --threads 4
 python bench/run_benchmark.py bench/plan_scaling.json bench_runs/scaling --jobs 1 --threads 4
-python bench/run_benchmark.py bench/plan_full.json bench_runs/full_v2 --tools pandia --jobs 2 --threads 4
+python bench/run_benchmark.py bench/plan_full.json bench_runs/full_v3 --tools pandia --jobs 2 --threads 4
 ```
 
 Use `--jobs 1` for timing-quality runs. `--tools pandia` runs only Pandia (for example into a
@@ -224,9 +224,9 @@ from it (`--pandia-run`), and MARS results and the raw-input baseline from `benc
 Summaries and figures (defaults shown):
 
 ```
-python analysis/summarize.py --pandia-run bench_runs/full_v2 --mars-run bench_runs/full
+python analysis/summarize.py --pandia-run bench_runs/full_v3 --mars-run bench_runs/full
 python analysis/pairwise_identity.py --run bench_runs/full
-python analysis/figures.py --pandia-run bench_runs/full_v2 --mars-run bench_runs/full \
+python analysis/figures.py --pandia-run bench_runs/full_v3 --mars-run bench_runs/full \
     --scaling-run bench_runs/scaling -o figures
 ```
 

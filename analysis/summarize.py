@@ -1,10 +1,10 @@
-"""Summarize pandia (final code, bench_runs/full_v2) vs MARS (bench_runs/full) and the input baseline.
+"""Summarize pandia (final code, bench_runs/full_v3) vs MARS (bench_runs/full) and the input baseline.
 
 usage: summarize.py [--pandia-run DIR] [--mars-run DIR]   (writes a TSV table and verdicts to stdout)
 """
 import argparse, json, collections, os, statistics as st, sys
 ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-ap.add_argument('--pandia-run', default='bench_runs/full_v2',
+ap.add_argument('--pandia-run', default='bench_runs/full_v3',
                 help='run_benchmark.py output directory with the pandia results (default: %(default)s)')
 ap.add_argument('--mars-run', default='bench_runs/full',
                 help='run_benchmark.py output directory with the MARS and raw-input results (default: %(default)s)')

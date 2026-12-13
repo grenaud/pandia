@@ -81,8 +81,8 @@ class Options:
     # (giraffe --max-dp-cells; 0 = the preset's 8e9). Chosen empirically: a banded global fill
     # took ~1.7 bytes per cell (measured; ~14 GB at 8e9, ~1.7 GB at 1e9). X-drop tail fills
     # scale with the unrolled graph, not only with the tail length, so 1e9 does refuse some
-    # very large tails (66 on sarcopterygii as deposited, estimated at 1.0e9-6.4e9 cells);
-    # that run's MSA was not worse than with 8e9 (MSA entropy 0.174 vs 0.175), and it had 1
+    # very large tails (65 on sarcopterygii as deposited, estimated at 1.0e9-8e9 cells);
+    # an earlier run's MSA was not worse than with 8e9 (MSA entropy 0.174 vs 0.175), and it had 1
     # giraffe failure instead of 12 under an 8 GB address-space cap
     max_dp_cells: int = 1_000_000_000
     # cap (GB) on the resident memory of each giraffe call: a call exceeding it is killed and

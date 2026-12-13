@@ -1,6 +1,6 @@
 """Manuscript figures from the benchmark results.
 
-Pandia: bench_runs/full_v2 (final code); MARS and the raw-input baseline: bench_runs/full.
+Pandia: bench_runs/full_v3 (final code); MARS and the raw-input baseline: bench_runs/full.
 Writes OUTDIR/fig_sim.{pdf,png}, fig_emp.{pdf,png} and, if the scaling run exists,
 fig_scaling.{pdf,png}.
 
@@ -168,7 +168,7 @@ def fig_scaling():
 def main():
     global OUT, SCALING
     ap = argparse.ArgumentParser(description="Benchmark figures (PDF and PNG).")
-    ap.add_argument("--pandia-run", default="bench_runs/full_v2",
+    ap.add_argument("--pandia-run", default="bench_runs/full_v3",
                     help="run_benchmark.py output directory with the pandia results (default: %(default)s)")
     ap.add_argument("--mars-run", default="bench_runs/full",
                     help="run_benchmark.py output directory with the MARS and raw-input results "
