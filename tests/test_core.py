@@ -500,3 +500,157 @@ def test_check_starts_notes_missing_local_evidence():
     assert all(r.kmer_start_diff == "NA" for r in res)
     assert all("start not checked (no local k-mer evidence" in r.note for r in res)
     assert stub.n_start_flags == 0
+
+
+# ---------------------------------------------------------------- giraffe failures (vg mocked)
+class _FakeVG:
+    """Stands in for pandia.vg.VG: giraffe 'aligns' every query perfectly unless the call
+    contains a query in `bad` (or bad_at says so for its minimizer file), then it fails
+    like an out-of-memory kill."""
+
+    def __init__(self, bad=(), probe_fails=False, bad_at=None):
+        self.bad, self.probe_fails, self.bad_at = set(bad), probe_fails, bad_at
+        self.calls = []
+
+    def giraffe(self, idx, fasta, out, preset="r10", max_dp_cells=0):
+        from pandia.vg import VGError
+        names = [ln[1:].strip() for ln in open(fasta) if ln.startswith(">")]
+        self.calls.append((names, idx["min"], max_dp_cells))
+        fail = any(n in self.bad or (self.bad_at and self.bad_at(n, idx)) for n in names) or \
+            (self.probe_fails and "pandia_probe" in names)
+        if fail:
+            raise VGError("vg giraffe failed (killed by signal 9)", -9)
+        with open(out, "w") as fh:
+            fh.write("\n".join(names))
+
+    def gam_records(self, gam):
+        for n in open(gam).read().split():
+            yield {"name": n, "identity": 0.97, "score": 900,
+                   "path": {"mapping": [{"position": {"node_id": 1},
+                                         "edit": [{"from_length": 1000, "to_length": 1000}]}]}}
+
+    def minimizer(self, gbz, dist, prefix, k, w):
+        pass
+
+
+def _stub_pandia(fake, **opts):
+    from pandia.pipeline import Options, Pandia
+    p = Pandia.__new__(Pandia)
+    p.o = Options(**opts)
+    p.vg = fake
+    p.giraffe_failures = {}
+    p._names = {f"q{i}": f"seq{i}" for i in range(10)}
+    p._probe = "ACGT" * 250
+    return p
+
+
+_IDX = {"gbz": "g.gbz", "dist": "g.dist", "min": "g.min", "zip": "g.zip"}
+
+
+def test_giraffe_batch_failure_retries_each_query_alone(tmp_path, caplog):
+    fake = _FakeVG(bad={"q1"})
+    p = _stub_pandia(fake)
+    qs = {"q0": "A" * 1000, "q1": "C" * 1000, "q2": "G" * 1000}
+    got = p._giraffe(_IDX, qs, str(tmp_path), "1_0a", rung="round 1, minimizer k=19")
+    assert set(got) == {"q0", "q2"} and got["q0"][0].mapped
+    assert [c[0] for c in fake.calls] == [["q0", "q1", "q2"], ["q0"], ["q1"], ["q2"]]
+    assert p.giraffe_failures == {"q1": ["killed by signal 9, likely out of memory"]}
+    assert "vg giraffe failed on seq1 (round 1, minimizer k=19)" in caplog.text
+    assert all(c[2] == p.o.max_dp_cells > 0 for c in fake.calls)   # the cap is passed on
+
+
+def test_giraffe_single_query_failure_is_no_alignment_if_probe_aligns(tmp_path):
+    fake = _FakeVG(bad={"q0"})
+    p = _stub_pandia(fake)
+    assert p._giraffe(_IDX, {"q0": "A" * 1000}, str(tmp_path), "1_0a") == {}
+    assert [c[0] for c in fake.calls] == [["q0"], ["pandia_probe"]]
+    assert list(p.giraffe_failures) == ["q0"]
+
+
+def test_giraffe_systemic_failure_raises_original_error(tmp_path):
+    from pandia.vg import VGError
+    fake = _FakeVG(bad={"q0", "q1"}, probe_fails=True)
+    p = _stub_pandia(fake)
+    with pytest.raises(VGError) as e:
+        p._giraffe(_IDX, {"q0": "A" * 1000, "q1": "C" * 1000}, str(tmp_path), "1_0a")
+    assert e.value.returncode == -9
+    assert [c[0] for c in fake.calls] == [["q0", "q1"], ["q0"], ["q1"], ["pandia_probe"]]
+    assert p.giraffe_failures == {}
+    # tolerate=False (motif alignment) raises at once
+    fake2 = _FakeVG(bad={"motif"})
+    with pytest.raises(VGError):
+        _stub_pandia(fake2)._giraffe(_IDX, {"motif": "A" * 100}, str(tmp_path), "motif", tolerate=False)
+    assert len(fake2.calls) == 1
+
+
+def test_align_batch_failed_query_goes_down_the_ladder(tmp_path):
+    # q1 kills giraffe with the default minimizers only: the k=15 rung aligns it
+    fake = _FakeVG(bad_at=lambda n, idx: n == "q1" and idx["min"] == "g.min")
+    p = _stub_pandia(fake, prerotate="never")
+    out = p._align_batch({"q0": "A" * 1000, "q1": "C" * 1000}, _IDX, "g.vg", str(tmp_path), 3,
+                         str(tmp_path / "idx3"))
+    assert out["q0"][0].mapped and out["q0"][4] == 19
+    assert out["q1"][0].mapped and out["q1"][4] == 15
+    assert list(p.giraffe_failures) == ["q1"]
+
+
+def test_align_batch_query_that_always_fails_is_bounded(tmp_path):
+    fake = _FakeVG(bad={"q1"})
+    p = _stub_pandia(fake, prerotate="never")
+    out = p._align_batch({"q0": "A" * 1000, "q1": "C" * 1000}, _IDX, "g.vg", str(tmp_path), 3,
+                         str(tmp_path / "idx3"))
+    assert out["q0"][0].mapped
+    assert out["q1"][0] is None and out["q1"][4] == 13         # no alignment at any rung
+    # one batch call + one call per query on the first rung, then on every later rung one own
+    # call and a probe (to tell a failing query from a failing giraffe)
+    assert [c[0] for c in fake.calls[3:]] == [["q1"], ["pandia_probe"]] * len(p.o.retry_k)
+    assert len(p.giraffe_failures["q1"]) == 1 + len(p.o.retry_k)
+
+
+def test_vg_giraffe_passes_dp_cap_and_memory_cap(monkeypatch):
+    import types
+    from pandia.vg import VG
+    v = VG.__new__(VG)
+    v.threads, v.giraffe_mem, v.dp_limit_warnings = 2, 3 << 30, 0
+    seen = []
+    err = (b"warning[MinimizerMapper::align_sequence_between]: error:[BandedGlobalAligner] Would need "
+           b"to fill 3955430325407 cells but limited to 100000000\n"
+           b"warning[MinimizerMapper::find_link_alignment]: BGA alignment too big for 278 bp connection\n"
+           b"warning[vg::Watchdog]: slow\n")
+    monkeypatch.setattr(v, "run", lambda args, out=None, label="", mem_limit=0:
+                        seen.append((args, mem_limit)) or types.SimpleNamespace(stderr=err), raising=False)
+    v.giraffe(_IDX, "q.fa", "q.gam", "r10", 1234)
+    v.giraffe(_IDX, "q.fa", "q.gam", "r10", 0)
+    assert seen[0][0][-2:] == ["--max-dp-cells", 1234] and seen[0][1] == 3 << 30
+    assert "--max-dp-cells" not in seen[1][0]
+    assert v.dp_limit_warnings == 2
+
+
+def test_data_limit_applies_to_child():
+    import subprocess
+    import sys
+    from pandia.vg import _data_limit
+    code = "import resource; print(resource.getrlimit(resource.RLIMIT_DATA)[0])"
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                       preexec_fn=_data_limit(6 << 30))
+    assert int(r.stdout) == 6 << 30
+
+
+def test_giraffe_mem_default_and_failure_reasons():
+    from pandia.pipeline import _vg_why, giraffe_mem_bytes
+    from pandia.vg import VGError
+    assert 0 < giraffe_mem_bytes(None) <= 8 << 30
+    assert giraffe_mem_bytes(0) == 0 and giraffe_mem_bytes(2.5) == int(2.5 * 2 ** 30)
+    assert _vg_why(VGError("x", -9)) == "killed by signal 9, likely out of memory"
+    assert _vg_why(VGError("x", 134, "Unhandled exception of type St9bad_alloc")) == "exit 134, out of memory"
+    assert _vg_why(VGError("x", 1, "error: no such file")) == "exit 1"
+
+
+def test_cli_giraffe_mem(capsys):
+    from pandia.cli import build_parser
+    p = build_parser()
+    assert p.parse_args(["-i", "a.fa", "-o", "o", "--giraffe-mem", "4"]).giraffe_mem == 4.0
+    assert p.parse_args(["-i", "a.fa", "-o", "o"]).giraffe_mem is None
+    for bad in ("-1", "lots"):
+        with pytest.raises(SystemExit):
+            p.parse_args(["-i", "a.fa", "-o", "o", "--giraffe-mem", bad])

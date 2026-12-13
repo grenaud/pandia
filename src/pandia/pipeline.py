@@ -22,7 +22,7 @@ from .kmers import (KmerProfile, auto_k, conserved_origin, distance_matrix, flan
 from .kmers import relative_strand as kmer_strand
 from .seqio import Record, graph_seq, read_fasta, revcomp, rotate, vg_safe, write_fasta
 from .tree import ladder_order
-from .vg import VG, VGError
+from .vg import VG, VGError, physical_memory
 
 log = logging.getLogger("pandia")
 
@@ -77,6 +77,15 @@ class Options:
     # minimizers (which still recover a hypervariable stretch)
     retry_max_identity: float = 0.9
     preset: str = "r10"                  # giraffe parameter preset
+    # cap on the dynamic-programming cells of any one giraffe tail or between-seed connection
+    # (giraffe --max-dp-cells; 0 = the preset's 8e9). A banded global fill takes ~1.7 bytes per
+    # cell (measured), so 8e9 cells could need ~14 GB per thread; 1e9 (~1.7 GB) still admits
+    # every tail giraffe attempts (<= 30 kb, --max-tail-dp-length: ~1.1 x 30k^2 cells)
+    max_dp_cells: int = 1_000_000_000
+    # memory cap (GB) for each giraffe call: a query that would need more fails fast and is
+    # handled as unaligned (see Pandia._giraffe). None = min(8 GB, half the physical memory);
+    # 0 = no cap
+    giraffe_mem_gb: Optional[float] = None
     prerotate: str = "auto"              # auto | always | never
     clip_frac: float = 0.005             # second pass if soft-clipped > max(clip_bp, clip_frac*len)
     clip_bp: int = 50
@@ -125,6 +134,10 @@ class Pandia:
     def __init__(self, opts: Options):
         self.o = opts
         self.vg = VG(opts.vg, opts.threads)
+        self.vg.giraffe_mem = giraffe_mem_bytes(opts.giraffe_mem_gb)
+        self.giraffe_failures: Dict[str, List[str]] = {}   # query id -> reasons, see _giraffe
+        self._names: Dict[str, str] = {}                     # query id -> sequence name
+        self._probe: Optional[str] = None                    # query that must align, see _giraffe
 
     # ------------------------------------------------------------------ public
     def run(self, fasta: str, prefix: str) -> List[SeqResult]:
@@ -150,6 +163,7 @@ class Pandia:
             if len(r.seq) < 100:
                 raise ValueError(f"{r.name}: sequence too short ({len(r.seq)} bp)")
         ids = [f"s{i:05d}" for i in range(len(recs))]
+        self._names = dict(zip(ids, names))
         res = [SeqResult(r.name, i, length=len(r.seq)) for i, r in enumerate(recs)]
 
         # 1-3. orientation/rotation-invariant k-mer distances, NJ, ladder order
@@ -238,6 +252,7 @@ class Pandia:
             seed_seq = rotate(seed_seq, org)
             log.debug("seed linearized at its most conserved window (offset %d)", org)
         self.frames = {seed: seed_seq}
+        self._probe = seed_seq[:2000]
         self._write_query(fa, sid, seed_seq)
         lin = os.path.join(work, "g0.lin.vg")
         g = os.path.join(work, "g0.vg")
@@ -360,6 +375,11 @@ class Pandia:
             for i in batch:
                 if i in rest[pos:]:
                     continue
+                fails = self.giraffe_failures.get(ids[i])
+                if fails:
+                    res[i].note = (res[i].note + "; " if res[i].note else "") + \
+                        (f"vg giraffe failed on this sequence {len(fails)} time(s) "
+                         f"({', '.join(sorted(set(fails)))}); treated as not aligned in those calls")
                 done += 1
                 log.info("[%d/%d] %s: identity %.3f, aligned %.1f%%, passes %d%s", done,
                          n_total, recs[i].name, res[i].identity if res[i].identity == res[i].identity else 0.0,
@@ -402,20 +422,72 @@ class Pandia:
                 except OSError:
                     pass
 
-    def _giraffe(self, idx, queries: Dict[str, str], work: str, tag: str, preset=None) -> Dict[str, Tuple[AlnSummary, dict]]:
-        """Align several queries in one giraffe call. Returns {name: (summary, record)}."""
+    def _giraffe(self, idx, queries: Dict[str, str], work: str, tag: str, preset=None,
+                 rung: str = "", tolerate: bool = True) -> Dict[str, Tuple[AlnSummary, dict]]:
+        """Align several queries in one giraffe call. Returns {name: (summary, record)}.
+
+        If the call fails (non-zero exit, or killed, e.g. by the out-of-memory killer on one
+        pathological query), every query of a multi-query call is retried once in its own
+        call. A query whose own call fails too is left out of the result, i.e. it has no
+        alignment at this rung and the retry ladder / deferral / new-component logic takes
+        over; the failure is recorded in self.giraffe_failures. When every query fails on its
+        own, giraffe is run on a probe that must align (a piece of the seed, which every index
+        contains): if that fails as well, the problem is not the queries and the original
+        error is raised. tolerate=False raises at once."""
+        try:
+            return self._giraffe_call(idx, queries, work, tag, preset)
+        except VGError as e:
+            if not tolerate:
+                raise
+            first = e
+        where = f" ({rung})" if rung else ""
+        failed: Dict[str, VGError] = {}
+        out: Dict[str, Tuple[AlnSummary, dict]] = {}
+        if len(queries) > 1:
+            log.warning("vg giraffe failed on a batch of %d sequences%s (%s); retrying each sequence "
+                        "in its own call", len(queries), where, _vg_why(first))
+            for j, (n, q) in enumerate(queries.items()):
+                try:
+                    out.update(self._giraffe_call(idx, {n: q}, work, f"{tag}_{j}", preset))
+                except VGError as e:
+                    failed[n] = e
+        else:
+            failed = dict.fromkeys(queries, first)
+        if failed and len(failed) == len(queries) and not self._giraffe_probe(idx, work, tag, preset):
+            raise first
+        for n, e in failed.items():
+            why = _vg_why(e)
+            self.giraffe_failures.setdefault(n, []).append(why)
+            log.warning("vg giraffe failed on %s%s (%s); treated as not aligned there",
+                        self._names.get(n, n), where, why)
+            log.debug("%s", e)
+        return out
+
+    def _giraffe_call(self, idx, queries: Dict[str, str], work: str, tag: str, preset=None
+                      ) -> Dict[str, Tuple[AlnSummary, dict]]:
         fa = os.path.join(work, f"q{tag}.fa")
         with open(fa, "w") as fh:
             for n, q in queries.items():
                 fh.write(f">{n}\n{q}\n")
         gam = os.path.join(work, f"q{tag}.gam")
-        self.vg.giraffe(idx, fa, gam, preset or self.o.preset)
+        self.vg.giraffe(idx, fa, gam, preset or self.o.preset, self.o.max_dp_cells)
         out: Dict[str, Tuple[AlnSummary, dict]] = {}
         for rec in self.vg.gam_records(gam):
             n = rec.get("name")
             if n in queries and n not in out:          # first (primary) record per query
                 out[n] = (summarize(rec, len(queries[n])), rec)
         return out
+
+    def _giraffe_probe(self, idx, work: str, tag: str, preset=None) -> bool:
+        """True if giraffe runs on this index with a query that must align (see _giraffe)."""
+        if not self._probe:
+            return False
+        try:
+            self._giraffe_call(idx, {"pandia_probe": self._probe}, work, f"{tag}_probe", preset)
+        except VGError as e:
+            log.error("vg giraffe also fails on a probe from the seed sequence: %s", _vg_why(e))
+            return False
+        return True
 
     def _kmer_frame(self, i: int, q: str) -> str:
         """Orient/rotate q into the graph frame using its closest placed sequence."""
@@ -492,7 +564,7 @@ class Pandia:
                 kp = prefix + f"_k{k}"
                 self.vg.minimizer(idx["gbz"], idx["dist"], kp, k, w)
                 ix = dict(idx, min=kp + ".min", zip=kp + ".zip")
-            got = self._giraffe(ix, todo, work, f"{rnd}_{attempt}a")
+            got = self._giraffe(ix, todo, work, f"{rnd}_{attempt}a", rung=f"round {rnd}, minimizer k={k}")
             for n, q in todo.items():
                 s, rec = got.get(n, (None, None))
                 consider(n, s, rec, q, k)
@@ -512,7 +584,8 @@ class Pandia:
                     if q2 is not None and q2 != q:
                         second[n] = q2
             if second:
-                got2 = self._giraffe(ix, second, work, f"{rnd}_{attempt}b")
+                got2 = self._giraffe(ix, second, work, f"{rnd}_{attempt}b",
+                                     rung=f"round {rnd}, minimizer k={k}, rotated to the seed origin")
                 for n, q2 in second.items():
                     s2, rec2 = got2.get(n, (None, None))
                     consider(n, s2, rec2, q2, k)
@@ -938,7 +1011,7 @@ class Pandia:
         mk = min([kw[0] for kw in self.o.retry_k] + [15])
         idx = self.vg.index_for_giraffe(graph_file, prefix, mk, 3)
         preset = self.o.preset if len(m) >= 1000 else "default"
-        s, rec = self._giraffe(idx, {"motif": m}, work, "motif", preset).get("motif", (None, None))
+        s, rec = self._giraffe(idx, {"motif": m}, work, "motif", preset, tolerate=False).get("motif", (None, None))
         if s is None or not s.mapped:
             raise ValueError("motif does not align to the graph")
         nl = G.node_len
@@ -985,9 +1058,29 @@ class Pandia:
             "start_snap_bp": getattr(self, "snap_bp", 0),
             "n_components": getattr(self, "n_components", 1),
             "n_start_flags": getattr(self, "n_start_flags", 0),
+            "n_giraffe_failures": sum(len(v) for v in self.giraffe_failures.values()),
+            "n_giraffe_dp_limit_warnings": self.vg.dp_limit_warnings,
+            "giraffe_mem_limit_gb": round(self.vg.giraffe_mem / 2 ** 30, 2),
         }
         with open(paths["run"], "w") as fh:
             json.dump(meta, fh, indent=1, default=str)
+
+
+def giraffe_mem_bytes(gb: Optional[float]) -> int:
+    """Memory cap for giraffe in bytes (see Options.giraffe_mem_gb); 0 = none."""
+    if gb is None:
+        phys = physical_memory()
+        return min(8 * 2 ** 30, phys // 2) if phys else 8 * 2 ** 30
+    return int(gb * 2 ** 30) if gb > 0 else 0
+
+
+def _vg_why(e: VGError) -> str:
+    rc = getattr(e, "returncode", None)
+    why = f"killed by signal {-rc}" if rc is not None and rc < 0 else \
+        (f"exit {rc}" if rc is not None else "failed")
+    if getattr(e, "out_of_memory", False):
+        why += ", out of memory" if rc != -9 else ", likely out of memory"
+    return why
 
 
 def _sides_agree(fl, tol: int = 50) -> bool:
