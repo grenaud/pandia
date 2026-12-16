@@ -14,3 +14,6 @@ figures/
 
 # empirical FASTAs are re-downloaded with bench/fetch.py (accession lists are tracked)
 bench_data/empirical/*.fasta
+
+# quick-start outputs (README)
+quickstart/

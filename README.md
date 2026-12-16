@@ -75,6 +75,74 @@ pip install -e '.[test]'
 pytest tests
 ```
 
+## Quick start
+
+The repository includes a small test set, `examples/apes6.fasta`: the complete mitogenomes of
+six great apes (two bonobos, a chimpanzee, two gorillas and an orangutan; accessions in
+`bench_data/empirical/apes6.json`). Each genome was rotated to a random start and three of them
+were reverse-complemented (`python bench/manipulate.py bench_data/empirical/apes6.fasta examples/apes6 shift_rc 20`,
+after downloading the accessions with `bench/fetch.py` as in [Reproducing the benchmark](#reproducing-the-benchmark)).
+`examples/apes6.truth.tsv` gives, for every genome, the database coordinate of its first base
+(`offset`) and whether it was reverse-complemented (`rc`).
+
+```
+git clone https://github.com/grenaud/pandia
+cd pandia
+pip install .
+wget -O vg https://github.com/vgteam/vg/releases/download/v1.79.0/vg && chmod +x vg
+export PANDIA_VG=$PWD/vg
+pandia -i examples/apes6.fasta -o quickstart/apes6 -t 4
+```
+
+The run takes about 12 s and 0.4 GB of memory with 4 threads, and ends with
+
+```
+pandia: 6 sequences, 3 reverse-complemented, 0 unplaced; output in quickstart/apes6.fasta
+```
+
+In the input, the genomes start at unrelated positions:
+
+```
+$ awk '/^>/{name=substr($1,2); getline; print substr($0,1,40), name}' examples/apes6.fasta
+TGTTTAACCTAAATTTCTATAAGATCATTAGTATGAAAGG GU189665.1
+TTACTGAAGGAGAGTCTGAACTAGTCTCAGGCTTCAACAT JN191188.1
+GATTATGATAGGCATTACTATGAAGAAAATTATTACGAAC KF914214.1
+CCAACATACTCGGATTCTACCCTGACATTATACACCGCTC KU308539.1
+CTGCGGCGTATTCAGTGTTAAAGCCCGAAACTAGTTCGGA NC_002083.1
+TAATGCACAGCACCACAAATGTCCGATCACCTGTAACACA NC_011120.1
+```
+
+In the output, they all start at the position homologous to the start of the seed
+(JN191188.1, the first genome added to the graph), on the same strand:
+
+```
+$ awk '/^>/{name=substr($1,2); getline; print substr($0,1,40), name}' quickstart/apes6.fasta
+TTACTGAAGGAGAATCCGAACTAGTCTCAGGCTTCAACAT GU189665.1
+TTACTGAAGGAGAGTCTGAACTAGTCTCAGGCTTCAACAT JN191188.1
+TCGCTGAAGGAGAATCTGAACTGGTCTCAGGCTTTAATAT KF914214.1
+TTACTGAAGGAGAATCTGAACTAGTCTCAGGCTTTAACAT KU308539.1
+TCACCGAAGGAGAATCCGAACTAGTTTCGGGCTTTAACAC NC_002083.1
+TCGCTGAAGGAGAATCTGAACTAGTCTCAGGCTTTAATAT NC_011120.1
+```
+
+The report gives, for every genome, the strand (`-` = reverse-complemented by Pandia) and the
+cut (the input coordinate of the first output base). The three genomes marked `-` are the three
+with `rc` = 1 in `examples/apes6.truth.tsv`, and the k-mer checks agree with every placement:
+
+```
+$ cut -f1,5-7,17,19 quickstart/apes6.report.tsv | column -t
+name         placed  strand  cut   kmer_agrees  kmer_start_diff
+GU189665.1   True    -       1624  yes          0
+JN191188.1   True    +       0     yes          0
+KF914214.1   True    -       2226  yes          0
+KU308539.1   True    +       6559  yes          0
+NC_002083.1  True    -       53    yes          0
+NC_011120.1  True    +       4190  yes          0
+```
+
+The output is ready for MSA, for example
+`mafft --auto quickstart/apes6.fasta > quickstart/apes6.aln.fasta`.
+
 ## Usage
 
 ```
