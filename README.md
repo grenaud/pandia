@@ -313,7 +313,7 @@ python analysis/figures.py --pandia-run bench_runs/full_v3 --mars-run bench_runs
 
 If you use Pandia, please cite the preprint:
 
-> Alexandra Balicki\*, André Jørgensen\*, Nicola Vogel, Joshua Rubin, Peter Wad Sackett,
+> Alexandra Balicki\*, André Jørgensen\*, Nicola Alexandra Vogel, Joshua D. Rubin, Peter Wad Sackett,
 > Gabriel Renaud. Pandia: rotating and orienting circular genomes for
 > multiple sequence alignment by progressive variation-graph alignment.
 > bioRxiv (2026). https://doi.org/10.64898/2026.12.17.774946
