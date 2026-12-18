@@ -26,6 +26,7 @@ test = ["pytest"]
 [project.urls]
 Homepage = "https://github.com/grenaud/pandia"
 Repository = "https://github.com/grenaud/pandia"
+Preprint = "https://doi.org/10.64898/2026.12.17.774946"
 
 [project.scripts]
 pandia = "pandia.cli:main"
