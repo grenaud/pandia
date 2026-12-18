@@ -1,6 +1,7 @@
 # Pandia
 
 [![bioRxiv](https://img.shields.io/badge/bioRxiv-10.64898%2F2026.12.17.774946-b31b1b.svg)](https://doi.org/10.64898/2026.12.17.774946)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25398849.svg)](https://doi.org/10.5281/zenodo.25398849)
 
 Pandia rotates and reverse-complements a set of circular genomes (mitogenomes, plasmids,
 bacterial chromosomes) so that they all start at the same homologous position and are in the
@@ -316,6 +317,8 @@ If you use Pandia, please cite the preprint:
 > Gabriel Renaud. Pandia: rotating and orienting circular genomes for
 > multiple sequence alignment by progressive variation-graph alignment.
 > bioRxiv (2026). https://doi.org/10.64898/2026.12.17.774946
+>
+> Software archive (v0.1.0): https://doi.org/10.5281/zenodo.25398849
 >
 > \*Equal contribution.
 
