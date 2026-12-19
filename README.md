@@ -3,6 +3,10 @@
 [![bioRxiv](https://img.shields.io/badge/bioRxiv-10.64898%2F2026.12.17.774946-b31b1b.svg)](https://doi.org/10.64898/2026.12.17.774946)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25398849.svg)](https://doi.org/10.5281/zenodo.25398849)
 
+> **Version 1.0.0** is a self-contained C++ program (directory [`cpp/`](cpp/README.md)) that no longer
+> needs vg: it depends only on the C++ standard library and zlib. The description below is of the
+> earlier Python/vg version 0.1.0. See [CHANGELOG.md](CHANGELOG.md).
+
 Pandia rotates and reverse-complements a set of circular genomes (mitogenomes, plasmids,
 bacterial chromosomes) so that they all start at the same homologous position and are in the
 same orientation. Database records of circular genomes are linearized at arbitrary positions
