@@ -161,6 +161,12 @@ def run_tool(tool, d, threads, timeout, vg):
         cmd = [sys.executable, "-m", "pandia", "-i", inp, "-o", os.path.join(od, "pandia"),
                "-t", str(threads), "--vg", vg]
         out = os.path.join(od, "pandia.fasta")
+    elif tool == "pandia_cpp":
+        # vg-free C++ reimplementation (cpp/); same outputs and report columns, prefix "pandia"
+        exe = os.environ.get("PANDIA_CPP",
+                             os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cpp", "bin", "pandia-cpp"))
+        cmd = [exe, "-i", inp, "-o", os.path.join(od, "pandia"), "-t", str(threads)]
+        out = os.path.join(od, "pandia.fasta")
     elif tool in ("mars", "mars_exact"):
         out = os.path.join(od, "rotated.fasta")
         cmd = ["mars", "-a", "DNA", "-i", inp, "-o", out, "-m", "1" if tool == "mars_exact" else "0",
@@ -217,8 +223,8 @@ def job(case, tool, plan, outdir, threads, results, vg):
            "threads": threads}
     # pandia exits 2 when some sequence could not be placed in the graph: the output is still
     # complete (those sequences are rotated by k-mer voting) and is evaluated like any other
-    ok_rc = (0, 2) if tool == "pandia" else (0,)
-    if tool == "pandia" and rc in ok_rc:
+    ok_rc = (0, 2) if tool in ("pandia", "pandia_cpp") else (0,)
+    if tool in ("pandia", "pandia_cpp") and rc in ok_rc:
         rep = os.path.join(d, tool, "pandia.report.tsv")
         try:
             with open(rep) as fh:
