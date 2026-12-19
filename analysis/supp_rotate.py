@@ -12,6 +12,12 @@ Inputs
   ROTATE_RUN/results_masked_msa.jsonl       entropies on a common alphabet (rotate_masked_msa.py)
 
 usage: supp_rotate.py [--pandia-run DIR] [--rotate-run DIR] [--out PREFIX]
+                      [--pandia-tool NAME] [--pandia-msa FILE] [--wall-digits N]
+Defaults reproduce the original comparison with the Python/vg implementation (tool 'pandia' in
+bench_runs/full_v3). For pandia-cpp use
+  --pandia-run bench_runs/pandia_cpp --pandia-tool pandia_cpp --pandia-msa OUTDIR/results_masked_msa_pandia_cpp.jsonl
+(--pandia-msa: entropies of the masked pandia MSAs written by rotate_masked_msa.py --tools pandia;
+default ROTATE_RUN/results_masked_msa.jsonl, where the tool is stored as 'pandia').
 writes PREFIX_tableS1.tex, PREFIX_tableS2.tex (LaTeX rows) and prints the numbers used in the text.
 """
 import argparse, collections, json, os, statistics as st
@@ -20,6 +26,11 @@ ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
 ap.add_argument('--pandia-run', default='bench_runs/full_v3')
 ap.add_argument('--rotate-run', default='bench_runs/rotate')
 ap.add_argument('--out', default='bench_runs/rotate/supp_rotate')
+ap.add_argument('--pandia-tool', default='pandia', help="tool name in PANDIA_RUN/results.jsonl")
+ap.add_argument('--pandia-msa', default=None,
+                help='jsonl with masked-alphabet entropies of the pandia outputs '
+                     '(default ROTATE_RUN/results_masked_msa.jsonl)')
+ap.add_argument('--wall-digits', type=int, default=0, help='decimals of the pandia wall time in Table S2')
 A = ap.parse_args()
 ROT = ('rotate', 'rotate_m0')
 DS_LAB = {'apes6': 'Apes6', 'suina': 'Suina', 'animals10': 'Animals10', 'hominoidea': 'Hominoidea',
@@ -38,10 +49,12 @@ def load(path, tool=None):
     return out
 
 
-P = load(os.path.join(A.pandia_run, 'results.jsonl'))['pandia']
+P = load(os.path.join(A.pandia_run, 'results.jsonl'))[A.pandia_tool]
 S = load(os.path.join(A.rotate_run, 'results.jsonl'))            # strict
 M = load(os.path.join(A.rotate_run, 'results_masked.jsonl'))     # masked placement
-E = load(os.path.join(A.rotate_run, 'results_masked_msa.jsonl'))  # masked entropy
+E = load(os.path.join(A.rotate_run, 'results_masked_msa.jsonl'))  # masked entropy (rotate)
+# masked entropy (pandia); stored under tool name 'pandia' in the rotate run, under the tool name otherwise
+EP = load(A.pandia_msa or os.path.join(A.rotate_run, 'results_masked_msa.jsonl'))[A.pandia_tool]
 cases = sorted(c for c in P if all(c in M[t] and c in S[t] for t in ROT))
 
 
@@ -96,13 +109,13 @@ for c in cases:
 lines2 = []
 for g in sorted(G2, key=lambda k: (st.mean(P[c]['n'] for c in G2[k]), k[0], list(MODE_LAB).index(k[1]))):
     cs = G2[g]
-    ep = mean(E['pandia'].get(c, {}).get('wentropy') for c in cs)
+    ep = mean(EP.get(c, {}).get('wentropy') for c in cs)
     er = mean(E['rotate'].get(c, {}).get('wentropy') for c in cs)
     wp = mean(P[c]['wall_s'] for c in cs)
     wr = mean(S['rotate'][c]['wall_s'] for c in cs)
     f = lambda x: '--' if x is None else f'{x:.4f}'
     lines2.append(' & '.join([DS_LAB.get(g[0], g[0]), MODE_LAB[g[1]], str(len(cs)), str(P[cs[0]]['n']),
-                              f(ep), f(er), f'{wp:.0f}', f'{wr:.1f}']) + ' \\\\')
+                              f(ep), f(er), f'{wp:.{A.wall_digits}f}', f'{wr:.1f}']) + ' \\\\')
 open(A.out + '_tableS2.tex', 'w').write('\n'.join(lines2) + '\n')
 
 # ---- numbers quoted in the text
@@ -120,12 +133,12 @@ for t in ROT:
 print('pandia: emp orient %s, sim orient %s, sim start10 %s' % (
     pct(mean(orient('pandia', c) for c in emp)), pct(mean(orient('pandia', c) for c in sim)),
     pct(mean(start10('pandia', c) for c in sim))))
-print('wall: rotate max %.2f s per case, total %.1f s; pandia total %.2f h' % (
-    max(S['rotate'][c]['wall_s'] for c in cases), sum(S['rotate'][c]['wall_s'] for c in cases),
+print('wall: rotate max %.2f s per case, total %.1f s; %s total %.2f h' % (
+    max(S['rotate'][c]['wall_s'] for c in cases), sum(S['rotate'][c]['wall_s'] for c in cases), A.pandia_tool,
     sum(P[c]['wall_s'] for c in cases) / 3600))
-both = [c for c in emp if c in E['pandia'] and c in E['rotate']]
+both = [c for c in emp if c in EP and c in E['rotate']]
 if both:
-    d = [E['rotate'][c]['wentropy'] - E['pandia'][c]['wentropy'] for c in both]
+    d = [E['rotate'][c]['wentropy'] - EP[c]['wentropy'] for c in both]
     print('entropy (common alphabet), %d empirical cases: rotate - pandia median %.5f, range %.5f to %.5f; '
           'rotate kept all genomes in %d of them' % (len(both), st.median(d), min(d), max(d),
                                                        sum(kept('rotate', c) == 1.0 for c in both)))
