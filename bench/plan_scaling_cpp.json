@@ -4,7 +4,8 @@
  "tools": [
   "pandia_cpp",
   "circuclust",
-  "circuclust_id03"
+  "circuclust_id03",
+  "anvio"
  ],
  "timeout_s": 28800,
  "msa": true,

@@ -13,7 +13,7 @@
 
 namespace {
 
-const char* const kVersionLine = "pandia-cpp 0.1.0";
+const char* const kVersionLine = "pandia-cpp 1.0.0";
 
 const char* const kUsage =
     "usage: pandia-cpp -i FASTA -o PREFIX [-t 4] [-k K] [--sketch S] [--ladder branch|height|mean]\n"
@@ -27,7 +27,7 @@ const char* const kHelp =
     "Rotate and reverse-complement circular genomes (mitogenomes, plasmids, bacteria) so that they\n"
     "share one start and one orientation, ready for multiple sequence alignment. Self-contained C++\n"
     "implementation of Pandia: k-mer guide tree, progressive placement by circular pairwise\n"
-    "alignment to the closest placed relatives (no vg).\n"
+    "alignment to the closest placed relatives.\n"
     "\n"
     "options:\n"
     "  -h, --help            show this help message and exit\n"

@@ -256,7 +256,7 @@ int main() {
         // the motif's first base (reverse strand) is ancestral base 5059, read on the minus strand
         check_consistent(sims, res, LA, "motif", 10, 5059, -1);
         // unrelated motifs (random 30-, 60- and 100-mers) must be rejected like Python's
-        // "motif does not align to the graph", not placed at a chance hit
+        // "motif does not align to any component founder", not placed at a chance hit
         for (int len : {30, 60, 100}) {
             const std::string rfa = (dir / ("motif_rand" + std::to_string(len) + ".fa")).string();
             std::ofstream(rfa) << ">r\n" << random_seq(len) << "\n";
@@ -265,7 +265,7 @@ int main() {
             try {
                 run_pandia(fa, (dir / "motif_rand" / "out").string(), r);
             } catch (const std::invalid_argument& e) {
-                threw = std::string(e.what()) == "motif does not align to the graph";
+                threw = std::string(e.what()) == "motif does not align to any component founder";
             }
             CHECK(threw, "random %d-bp motif accepted", len);
         }
@@ -315,7 +315,7 @@ int main() {
         check_consistent(sims, first, LA, "components");
         const auto& r = res.back();
         CHECK(!r.placed, "components: unrelated sequence placed");
-        CHECK(r.note.find("founded a new graph component (no usable alignment") == 0, "components: note '%s'",
+        CHECK(r.note.find("founded a new component (no usable alignment") == 0, "components: note '%s'",
               r.note.c_str());
         CHECK(r.note.find("not rotated (no k-mer evidence)") != std::string::npos, "components: note '%s'",
               r.note.c_str());

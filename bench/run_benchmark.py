@@ -190,6 +190,12 @@ def run_tool(tool, d, threads, timeout, vg):
         min_id = plan_circuclust_configs.get(tool, 0.5)
         cmd = ["circuclust", "-cluster", inp, "-id", str(min_id), "-threads", str(threads),
                "-rotated", out, "-tsvout", os.path.join(od, "hits.tsv")]
+    elif tool == "anvio":
+        # anvi'o v9 anvi-reorient-genomes (Eren & Henoch): every genome is rotated and, if needed,
+        # reverse-complemented to match one automatically selected reference, itself rotated to a
+        # conserved start; see bench/anvio_reorient.py (one FASTA per genome, output in input order)
+        out = os.path.join(od, "rotated.fasta")
+        cmd = [sys.executable, os.path.join(BENCH, "anvio_reorient.py"), inp, out, "--threads", str(threads)]
     elif tool == "input":
         return inp, 0, 0.0, None, 0.0
     else:

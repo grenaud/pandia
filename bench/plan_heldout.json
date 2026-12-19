@@ -5,7 +5,8 @@
  "tools": [
   "pandia_cpp",
   "circuclust",
-  "circuclust_id03"
+  "circuclust_id03",
+  "anvio"
  ],
  "circuclust_configs": {
   "circuclust": 0.5,

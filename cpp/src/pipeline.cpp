@@ -34,7 +34,7 @@ namespace pandia {
 
 namespace {
 
-const char* const kVersion = "0.1.0";
+const char* const kVersion = "1.0.0";
 const double kNaN = std::numeric_limits<double>::quiet_NaN();
 
 // ------------------------------------------------------------------ small helpers
@@ -510,13 +510,13 @@ void Runner::place(int q, int done, int n_total) {
         r.identity = kNaN;
         r.aligned_frac = kNaN;
         if (o_.components) {
-            r.note = "founded a new graph component (no usable alignment: " + why + ")";
-            log_warn(strf("%s could not be aligned to the graph (%s); it founds a new graph component",
+            r.note = "founded a new component (no usable alignment: " + why + ")";
+            log_warn(strf("%s has no usable alignment to a placed relative (%s); it founds a new component",
                           recs_[q].name.c_str(), why.c_str()));
             found_component(q);
         } else {
             r.note = "unplaced: no usable alignment (" + why + ")";
-            log_warn(strf("%s could not be aligned to the graph (%s); left unplaced", recs_[q].name.c_str(),
+            log_warn(strf("%s has no usable alignment to a placed relative (%s); left unplaced", recs_[q].name.c_str(),
                           why.c_str()));
         }
     } else {
@@ -636,19 +636,19 @@ void Runner::place(int q, int done, int n_total) {
             r.aligned_frac = kNaN;
             std::string why = strf("identity %.3f, %.1f%% aligned", num / std::max(den, 1.0), 100 * frac);
             if (o_.components) {
-                r.note = "founded a new graph component (no usable alignment: " + why + ")";
-                log_warn(strf("%s could not be aligned to the graph (%s); it founds a new graph component",
+                r.note = "founded a new component (no usable alignment: " + why + ")";
+                log_warn(strf("%s has no usable alignment to a placed relative (%s); it founds a new component",
                               recs_[q].name.c_str(), why.c_str()));
                 found_component(q);
             } else {
                 r.note = "unplaced: no usable alignment (" + why + ")";
-                log_warn(strf("%s could not be aligned to the graph (%s); left unplaced", recs_[q].name.c_str(),
+                log_warn(strf("%s has no usable alignment to a placed relative (%s); left unplaced", recs_[q].name.c_str(),
                               why.c_str()));
             }
         } else {
             if (frac < 0.9) {
                 r.note = strf("partial alignment (%.1f%% aligned)", 100 * frac);
-                log_warn(strf("%s: only %.1f%% of the sequence aligned to the graph", recs_[q].name.c_str(),
+                log_warn(strf("%s: only %.1f%% of the sequence aligned to its placed relatives", recs_[q].name.c_str(),
                               100 * frac));
             }
             Frame& Fq = F_[q];
@@ -832,7 +832,7 @@ long long Runner::core_anchor(const std::vector<int>& mem, int comp) const {
     }
     const int cmax = *std::max_element(cov.begin(), cov.end());
     if (cmax < (int)mem.size())
-        log_warn(strf("no node is shared once by all %zu sequences (best: %d)", mem.size(), cmax));
+        log_warn(strf("no block is shared once by all %zu sequences (best: %d)", mem.size(), cmax));
     long long best = -1, best_len = 0;
     for (long long s = 0; s < LB;) {
         long long e = s;
@@ -849,7 +849,7 @@ long long Runner::core_anchor(const std::vector<int>& mem, int comp) const {
 // Pandia._motif_coord: the motif aligned to every component founder's frame; the best score
 // wins (ties: the first component). Returns (founder, coordinate of the motif's first base,
 // strand of the motif).
-// Python requires vg giraffe to map the motif and raises "motif does not align to the graph"
+// Python requires vg giraffe to map the motif and raises "motif does not align to any component founder"
 // otherwise. align_motif alone accepts any positive score, and a semi-global alignment of an
 // UNRELATED motif of up to ~100 bp to both strands of a 16 kb circle nearly always scores a few
 // points (random motifs of 15-80 bp: median 3-8, at most 14 in 40 trials on a mammal
@@ -883,7 +883,7 @@ void Runner::motif_coord(const std::vector<int>& cands, int& bi, long long& cB, 
             frame = st;
         }
     }
-    if (!any) throw std::invalid_argument("motif does not align to the graph");
+    if (!any) throw std::invalid_argument("motif does not align to any component founder");
     // chance level: shuffled copies of the motif against the winning founder's frame
     std::vector<std::string> shuf(kMotifShuffles, motif_);
     std::mt19937 g(20240611u);  // mt19937's output is standardized; the Fisher-Yates below is ours
@@ -903,7 +903,7 @@ void Runner::motif_coord(const std::vector<int>& cands, int& bi, long long& cB, 
         log_warn(strf("best motif alignment (score %lld, %s strand of %s) is not above chance: shuffled copies of "
                       "the motif score up to %lld, at least %lld is required",
                       best, frame == '+' ? "forward" : "reverse", recs_[bi].name.c_str(), chance, need));
-        throw std::invalid_argument("motif does not align to the graph");
+        throw std::invalid_argument("motif does not align to any component founder");
     }
     log_info(strf("motif aligned to %s (%s strand, score %lld of %lld; shuffled motifs score up to %lld)",
                   recs_[bi].name.c_str(), frame == '+' ? "forward" : "reverse", best, nb * o_.align.match, chance));
@@ -976,7 +976,7 @@ void Runner::project_members(int comp, long long cB, char frame, const std::vect
         if (!pr) {
             r.placed = false;
             r.component = -1;
-            add_note(r, "no node shared with backbone");
+            add_note(r, "no position shared with the backbone");
             continue;
         }
         const long long L = (long long)work_[i].size();
@@ -993,7 +993,7 @@ void Runner::cut() {
     std::vector<int> placed;
     for (int i : order_)
         if (res_[i].placed) placed.push_back(i);
-    if (placed.empty()) throw std::runtime_error("no sequence could be placed in the graph");
+    if (placed.empty()) throw std::runtime_error("no sequence could be placed");
 
     // components, members in progressive order (component ids are in founding order, i.e. in
     // the order of their first member, like _path_components' labels)
@@ -1032,13 +1032,13 @@ void Runner::cut() {
             if (hit < 0) throw std::invalid_argument("--start ref: sequence '" + want + "' not found");
             bi = hit;
             if (!res_[bi].placed)
-                throw std::invalid_argument("--start ref: sequence '" + want + "' was not placed in the graph");
+                throw std::invalid_argument("--start ref: sequence '" + want + "' was not placed");
             ref = F_[bi].comp;
         } else {
             ref = largest();
             bi = comp_of(seed) == ref ? seed : members[ref][0];
             if (bi != seed)
-                log_warn(strf("the seed %s is in a graph component of %zu sequence(s); the start is taken from %s, "
+                log_warn(strf("the seed %s is in a component of %zu sequence(s); the start is taken from %s, "
                               "which founded the largest component (%zu sequences)",
                               recs_[seed].name.c_str(),
                               members.count(comp_of(seed)) ? members[comp_of(seed)].size() : (size_t)0,
@@ -1082,16 +1082,16 @@ void Runner::cut() {
         const bool limited = mode != "seed";
         auto [ncB, moved] = snap(good, ref, cB, /*prefer_runs=*/!limited);
         if (limited && moved > o_.snap_max) {
-            log_warn(strf("start not moved: the nearest node shared by the most sequences is %lld bp away "
+            log_warn(strf("start not moved: the nearest position shared by the most sequences is %lld bp away "
                           "(> %d); some sequences may lack the start region",
                           moved, o_.snap_max));
         } else {
             cB = ncB;
             snap_bp_ = moved;
             if (moved > 500)
-                log_warn(strf("start moved %lld bp to the nearest node shared by the most sequences", moved));
+                log_warn(strf("start moved %lld bp to the nearest position shared by the most sequences", moved));
             else if (moved)
-                log_info(strf("start moved %lld bp to the nearest node shared by the most sequences", moved));
+                log_info(strf("start moved %lld bp to the nearest position shared by the most sequences", moved));
         }
     }
     if (snap_bp_ != 0) self_i = -1;  // the start moved: project the reference member like the others
@@ -1114,16 +1114,16 @@ void Runner::cut() {
             for (int i : mem) {
                 res_[i].placed = false;
                 res_[i].component = -1;
-                add_note(res_[i], "its graph component could not be related to the reference component");
+                add_note(res_[i], "its component could not be related to the reference component");
             }
             continue;
         }
         ++n_comp_ok;
-        log_warn(strf("graph component %d (%zu sequence(s), founded by %s) is not connected to the reference "
+        log_warn(strf("component %d (%zu sequence(s), founded by %s) is not connected to the reference "
                       "component; its start was placed by k-mer voting (%d estimates, spread %lld bp)",
                       cno, mem.size(), recs_[mem[0]].name.c_str(), tie->n_est, tie->spread));
         project_members(kv.first, tie->pos, tie->frame, mem, cno,
-                        strf("graph component %d: start tied to the reference component by k-mer voting "
+                        strf("component %d: start tied to the reference component by k-mer voting "
                              "(lower confidence)",
                              cno));
     }
