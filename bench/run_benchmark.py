@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Benchmark pandia against MARS (and, in the supplementary comparison, rotate).
+"""Benchmark pandia against MARS (and, in the supplementary comparisons, rotate and circuclust).
 
 usage: run_benchmark.py PLAN.json OUTDIR [--jobs 2] [--threads 4] [--only REGEX] [--data-dir DIR]
 
@@ -143,6 +143,7 @@ def timed(cmd, log, timeout):
 
 
 plan_rotate_configs = {}
+plan_circuclust_configs = {}
 
 
 def run_tool(tool, d, threads, timeout, vg):
@@ -171,6 +172,18 @@ def run_tool(tool, d, threads, timeout, vg):
         anchor, mm = plan_rotate_configs[tool]
         out = os.path.join(od, "rotated.fasta")
         cmd = ["rotate", "-s", anchor, "-m", str(mm), "-o", out, inp]
+    elif tool.startswith("circuclust"):
+        # circuclust v2.0 (Edgar): UCLUST-style clustering with circular global alignment on both
+        # strands. With -rotated, every cluster member is rotated (and reverse-complemented if it
+        # hits the minus strand) to start where it aligns to the start of its centroid, the longest
+        # sequence. Members of different clusters are not brought into a common frame.
+        # (-rotate, which aligns all sequences to the first one, aborts on mitogenome-sized input:
+        # "ViterbiFastMem, seqs too long".)
+        out = os.path.join(od, "rotated.fasta")
+        # minimum identity from the plan: "circuclust_configs": {tool: id}; default 0.5
+        min_id = plan_circuclust_configs.get(tool, 0.5)
+        cmd = ["circuclust", "-cluster", inp, "-id", str(min_id), "-threads", str(threads),
+               "-rotated", out, "-tsvout", os.path.join(od, "hits.tsv")]
     elif tool == "input":
         return inp, 0, 0.0, None, 0.0
     else:
@@ -258,6 +271,7 @@ def main():
     a = ap.parse_args()
     plan = json.load(open(a.plan))
     plan_rotate_configs.update(plan.get("rotate_configs", {}))
+    plan_circuclust_configs.update(plan.get("circuclust_configs", {}))
     for key in ("root", "empirical_dir"):
         if key in plan and not os.path.isabs(plan[key]):
             plan[key] = os.path.join(os.path.abspath(a.data_dir), plan[key])
