@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Benchmark pandia against MARS.
+"""Benchmark pandia against MARS (and, in the supplementary comparison, rotate).
 
 usage: run_benchmark.py PLAN.json OUTDIR [--jobs 2] [--threads 4] [--only REGEX] [--data-dir DIR]
 
@@ -142,6 +142,9 @@ def timed(cmd, log, timeout):
     return rc, wall, peak[0] or None, round(cpu, 2)
 
 
+plan_rotate_configs = {}
+
+
 def run_tool(tool, d, threads, timeout, vg):
     inp = os.path.join(d, "input.fasta")
     od = os.path.join(d, tool)
@@ -161,6 +164,13 @@ def run_tool(tool, d, threads, timeout, vg):
         out = os.path.join(od, "rotated.fasta")
         cmd = ["mars", "-a", "DNA", "-i", inp, "-o", out, "-m", "1" if tool == "mars_exact" else "0",
                "-T", str(threads)]
+    elif tool.startswith("rotate"):
+        # rotate (Durbin et al. 2023) rotates every record to start at a user-supplied anchor
+        # string, searched on both strands; records without exactly one hit are dropped.
+        # The anchor and mismatch budget come from the plan: "rotate_configs": {tool: [anchor, m]}
+        anchor, mm = plan_rotate_configs[tool]
+        out = os.path.join(od, "rotated.fasta")
+        cmd = ["rotate", "-s", anchor, "-m", str(mm), "-o", out, inp]
     elif tool == "input":
         return inp, 0, 0.0, None, 0.0
     else:
@@ -247,6 +257,7 @@ def main():
                          "resolved (default: the repository root, the parent of bench/)")
     a = ap.parse_args()
     plan = json.load(open(a.plan))
+    plan_rotate_configs.update(plan.get("rotate_configs", {}))
     for key in ("root", "empirical_dir"):
         if key in plan and not os.path.isabs(plan[key]):
             plan[key] = os.path.join(os.path.abspath(a.data_dir), plan[key])
