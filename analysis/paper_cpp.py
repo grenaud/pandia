@@ -977,7 +977,7 @@ def fail_mark(r, t, txt):
     if d["n_ok"] == 0:
         return "$\\times$"
     if d["n_ok"] < d["n_records"]:
-        return txt + "\\rlap{$^{\\dagger}$}"
+        return txt + "$^{\\dagger}$"
     return txt
 
 
@@ -1046,6 +1046,38 @@ def tables(G, outdir):
                 "under a different load, so the comparison is indicative. An aborted anvi'o run stopped after a few "
                 "seconds and is not included. Tool abbreviations and marks as in Table~\\ref{tab:summary}.",
                 "tab:runtime", "llr" + "r" * (2 * k), head, rows, size="\\footnotesize", sep="3pt")
+
+
+def table_heldout(G, outdir):
+    """Held-out simulations per group of replicates (Supplementary Table S5): orientation accuracy, weighted
+    column entropy, SP score and mean start error for P, C, C3 and A. The raw input was not evaluated on the
+    held-out cases (heldout/results.jsonl has no 'input' records), so it has no column."""
+    os.makedirs(outdir, exist_ok=True)
+    T4 = ["pandia_cpp", "circuclust", "circuclust_id03", "anvio"]
+    ab = " & ".join(SHORT[t] for t in T4)
+    k = len(T4)
+    rows = []
+    for g, r in G.items():
+        # all held-out groups are simulated: n and d get columns of their own to keep the table narrow
+        cells = [str(r["n"]), str(r["depth"]), MODE_TEX[r["mode"]], str(r["reps"])]
+        cells += [fail_mark(r, t, ff(r[t]["orient_acc"])) for t in T4]
+        cells += [fail_mark(r, t, ff(r[t]["wentropy"])) for t in T4]
+        cells += [fail_mark(r, t, ff(r[t]["sp"], 4)) for t in T4]
+        cells += [fail_mark(r, t, ff(r[t]["start_err_mean"], 1) if (r[t]["start_err_mean"] or 0) < 100
+                            else fwall(r[t]["start_err_mean"])) for t in T4]
+        rows.append((r["kind"], cells))
+    head = (f" & & & & \\multicolumn{{{k}}}{{c}}{{orientation accuracy}} & \\multicolumn{{{k}}}{{c}}{{entropy}} & "
+            f"\\multicolumn{{{k}}}{{c}}{{SP score}} & \\multicolumn{{{k}}}{{c}}{{start error}} \\\\\n"
+            + "".join(f"\\cmidrule(lr){{{5 + i * k}-{4 + (i + 1) * k}}}" for i in range(4)) + "\n"
+            f"$n$ & $d$ & mode & reps & {ab} & {ab} & {ab} & {ab} \\\\")
+    write_table(os.path.join(outdir, "tab_heldout.tex"),
+                "Held-out simulations per group of replicates (means over replicates). $n$: number of genomes; "
+                "$d$: tree depth. Orientation accuracy, "
+                "weighted column entropy, SP score and start error as in Tables~\\ref{tab:summary} "
+                "and~\\ref{tab:sim-sp-start}. Genomes that anvi'o did not write count as not correctly oriented. "
+                "The raw input was not evaluated on these cases. Tool abbreviations and marks as in "
+                "Table~\\ref{tab:summary}.",
+                "tab:heldout", "rllr" + "r" * (4 * k), head, rows, size="\\scriptsize", sep="2.5pt")
 
 
 # ------------------------------------------------------------------------------------------- figures
@@ -1723,6 +1755,8 @@ def main():
     N["notes"] = WARN
 
     tables(N["main"]["groups"], os.path.join(a.outdir, "tables"))
+    if N["heldout"]:
+        table_heldout(N["heldout"]["groups"], os.path.join(a.outdir, "tables"))
     if not a.no_figures:
         fo = os.path.join(a.outdir, "figures")
         fig_sim(T, fo)
