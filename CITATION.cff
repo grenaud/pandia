@@ -43,7 +43,7 @@ authors:
     affiliation: "Université Laval; Technical University of Denmark"
 preferred-citation:
   type: article
-  title: "Pandia: rotating and orienting circular genomes for multiple sequence alignment by progressive circular alignment"
+  title: "Pandia: rotating and orienting circular genomes for multiple sequence alignment by progressive variation-graph alignment"
   authors:
     - family-names: Balicki
       given-names: Alexandra
