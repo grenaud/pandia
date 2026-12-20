@@ -578,8 +578,8 @@ If you use Pandia, please cite the preprint:
 > \*Equal contribution.
 
 Software archive: each release is archived on Zenodo. Version 0.1.0:
-https://doi.org/10.5281/zenodo.25398849; version 1.0.0: https://doi.org/10.5281/zenodo.25436956.
-Version 2.0.0 receives its DOI when it is released; it will be added here.
+https://doi.org/10.5281/zenodo.25398849; version 1.0.0: https://doi.org/10.5281/zenodo.25436956;
+version 2.0.0: https://doi.org/10.5281/zenodo.25466490.
 
 ## License
 
