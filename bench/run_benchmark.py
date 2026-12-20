@@ -164,7 +164,7 @@ def run_tool(tool, d, threads, timeout, vg):
     elif tool == "pandia_cpp":
         # vg-free C++ reimplementation (cpp/); same outputs and report columns, prefix "pandia"
         exe = os.environ.get("PANDIA_CPP",
-                             os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cpp", "bin", "pandia-cpp"))
+                             os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cpp", "bin", "pandia"))
         cmd = [exe, "-i", inp, "-o", os.path.join(od, "pandia"), "-t", str(threads)]
         out = os.path.join(od, "pandia.fasta")
     elif tool in ("mars", "mars_exact"):

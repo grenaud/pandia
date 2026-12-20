@@ -1,4 +1,4 @@
-// pandia-cpp command line (port of src/pandia/cli.py; options per DESIGN.md, "CLI").
+// pandia command line (port of src/pandia/cli.py; options per DESIGN.md, "CLI").
 #include <cctype>
 #include <cerrno>
 #include <cstdio>
@@ -10,17 +10,18 @@
 
 #include "pipeline.hpp"
 #include "util.hpp"
+#include "version.hpp"
 
 namespace {
 
-const char* const kVersionLine = "pandia-cpp 1.0.0";
+const char* const kVersionLine = "pandia " PANDIA_VERSION;
 
 const char* const kUsage =
-    "usage: pandia-cpp -i FASTA -o PREFIX [-t 4] [-k K] [--sketch S] [--ladder branch|height|mean]\n"
-    "                  [--order tree|input] [--start seed|anchor|ref:NAME|motif:FASTA] [--no-snap]\n"
-    "                  [--snap-max 100] [--relatives 4] [--min-identity 0.5] [--min-aligned 0.5]\n"
-    "                  [--no-components] [--no-conserved-origin] [--start-check-bp 250]\n"
-    "                  [--output-order input|tree] [-v] [--version] [-h]\n";
+    "usage: pandia -i FASTA -o PREFIX [-t 4] [-k K] [--sketch S] [--ladder branch|height|mean]\n"
+    "              [--order tree|input] [--start seed|anchor|ref:NAME|motif:FASTA] [--no-snap]\n"
+    "              [--snap-max 100] [--relatives 4] [--min-identity 0.5] [--min-aligned 0.5]\n"
+    "              [--no-components] [--no-conserved-origin] [--start-check-bp 250]\n"
+    "              [--output-order input|tree] [-v] [--version] [-h]\n";
 
 const char* const kHelp =
     "\n"
@@ -209,7 +210,7 @@ int main(int argc, char** argv) {
         check_prefix(output, {input});
     } catch (const std::exception& e) {
         std::fputs(kUsage, stderr);
-        std::fprintf(stderr, "pandia-cpp: error: %s\n", e.what());
+        std::fprintf(stderr, "pandia: error: %s\n", e.what());
         return 1;
     }
 

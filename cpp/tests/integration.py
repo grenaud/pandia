@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.join(_REPO, 'bench'))
 from evaluate import evaluate
 
 B = os.environ.get('PANDIA_BENCH_RUNS', os.path.join(_REPO, '..', 'bench_runs', 'full_v3'))  # Python Pandia benchmark outputs
-BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bin', 'pandia-cpp')
+BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bin', 'pandia')
 CASES = (['sim_n10_d0.3_shift_r%d' % i for i in range(5)] + ['sim_n10_d0.3_shift_rc_r%d' % i for i in range(5)] +
          ['sim_n10_d0.4_shift_r%d' % i for i in range(5)] + ['sim_n10_d0.4_shift_rc_r%d' % i for i in range(5)] +
          ['sim_n50_d0.1_shift_rc_r0', 'sim_n25_d0.3_shift_r1', 'emp_apes6_shift_rc_r0', 'emp_mammals22_shift_rc_r0',

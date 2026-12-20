@@ -29,12 +29,13 @@
 #include "seqio.hpp"
 #include "tree.hpp"
 #include "util.hpp"
+#include "version.hpp"
 
 namespace pandia {
 
 namespace {
 
-const char* const kVersion = "1.0.0";
+const char* const kVersion = PANDIA_VERSION;
 const double kNaN = std::numeric_limits<double>::quiet_NaN();
 
 // ------------------------------------------------------------------ small helpers

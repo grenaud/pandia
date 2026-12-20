@@ -1,11 +1,11 @@
-# pandia-cpp: self-contained C++17 reimplementation of Pandia (no vg).
-#   make            -> bin/pandia-cpp
+# Pandia: self-contained C++17 program (no vg). Alternative to the CMake build (../CMakeLists.txt).
+#   make            -> bin/pandia
 #   make test       -> builds every tests/*.cpp driver (linked with all modules but main) and runs
 #                      the tests/test_*.cpp ones without arguments (the others are helper CLIs used
 #                      by the Python comparison scripts in tests/)
 #   make clean
 CXX      ?= g++
-CXXFLAGS ?= -O3 -std=c++17 -Wall -Wextra -pthread
+CXXFLAGS ?= -O3 -std=c++17 -ffp-contract=off -Wall -Wextra -pthread
 LDLIBS   := -lz
 
 SRC     := $(wildcard src/*.cpp)
@@ -15,11 +15,13 @@ TESTSRC := $(wildcard tests/*.cpp)
 TESTBIN := $(patsubst tests/%.cpp,build/tests/%,$(TESTSRC))
 TESTRUN := $(patsubst tests/%.cpp,build/tests/%,$(wildcard tests/test_*.cpp))
 
-.PHONY: all test clean
+PREFIX ?= /usr/local
 
-all: bin/pandia-cpp
+.PHONY: all test install clean
 
-bin/pandia-cpp: $(OBJ)
+all: bin/pandia
+
+bin/pandia: $(OBJ)
 	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDLIBS)
 
@@ -33,6 +35,10 @@ build/tests/%: tests/%.cpp $(LIBOBJ)
 
 test: all $(TESTBIN)
 	@set -e; for t in $(TESTRUN); do echo "== $$t"; ./$$t; done; echo "all tests passed"
+
+install: bin/pandia
+	install -d $(DESTDIR)$(PREFIX)/bin
+	install -m 755 bin/pandia $(DESTDIR)$(PREFIX)/bin/pandia
 
 clean:
 	rm -rf build bin
