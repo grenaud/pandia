@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "align.hpp"
+#include "rng.hpp"
 
 using namespace pandia;
 
@@ -119,15 +120,15 @@ static int g_ins_len = 300;   // --ins-len: the long insertion
 
 static SimCase simulate(std::mt19937_64& rng, int L, double sub, bool inversion, int force_off = -1,
                         int force_rc = -1) {
-    std::uniform_int_distribution<int> base(0, 3);
-    std::uniform_real_distribution<double> U(0, 1);
-    std::geometric_distribution<int> geo(1.0 / 3.0);  // number of failures; length = 1 + that
+    pandia::uniform_int_distribution<int> base(0, 3);
+    pandia::uniform_real_distribution<double> U(0, 1);
+    pandia::geometric_distribution<int> geo(1.0 / 3.0);  // number of failures; length = 1 + that
     const char* B = "ACGT";
     SimCase c;
     c.ref.resize(L);
     for (int i = 0; i < L; ++i) c.ref[i] = B[base(rng)];
     const double indel = 0.1 * sub;
-    const int ins300 = std::uniform_int_distribution<int>(0, L - 1)(rng);
+    const int ins300 = pandia::uniform_int_distribution<int>(0, L - 1)(rng);
     std::string d;
     std::vector<int> t;
     for (int i = 0; i < L; ++i) {
@@ -161,12 +162,12 @@ static SimCase simulate(std::mt19937_64& rng, int L, double sub, bool inversion,
     const int Ld = (int)d.size();
     if (inversion) {  // segment of g_inv_len bp (default 2 kb) reverse complemented in place
         const int n = g_inv_len;
-        int a = std::uniform_int_distribution<int>(0, Ld - n - 1)(rng);
+        int a = pandia::uniform_int_distribution<int>(0, Ld - n - 1)(rng);
         std::string seg = rc(d.substr(a, n));
         d.replace(a, n, seg);
         for (int x = a; x < a + n; ++x) t[x] = -2;
     }
-    int off = std::uniform_int_distribution<int>(0, Ld - 1)(rng);
+    int off = pandia::uniform_int_distribution<int>(0, Ld - 1)(rng);
     if (force_off >= 0) off = force_off % Ld;
     std::string R = d.substr(off) + d.substr(0, off);
     c.truth.resize(Ld);
@@ -241,7 +242,7 @@ static void run_sim(const AlignOpts& o, int reps) {
 // (1-4 bp) at rate 0.1 * sub(i); truth[p] = ancestral position of output base p (-1 inserted).
 template <class Rate>
 static std::string mutate(std::mt19937_64& rng, const std::string& x, Rate sub, std::vector<int>& truth) {
-    std::uniform_real_distribution<double> U(0, 1);
+    pandia::uniform_real_distribution<double> U(0, 1);
     const char* B = "ACGT";
     std::string y;
     truth.clear();
@@ -356,7 +357,7 @@ static void run_hypervariable(const AlignOpts& o) {
                 // 200-bp inversion in a pair at divergence b (substitutions only)
                 std::vector<int> t2;
                 std::string z = mutate(rng, x, [&](int) { return 0.0; }, t2);
-                std::uniform_real_distribution<double> U(0, 1);
+                pandia::uniform_real_distribution<double> U(0, 1);
                 for (char& c : z)
                     if (U(rng) < b) c = c == 'A' ? 'C' : c == 'C' ? 'G' : c == 'G' ? 'T' : 'A';
                 z.replace(3000, 200, rc(z.substr(3000, 200)));
@@ -421,7 +422,7 @@ static void run_junction(const AlignOpts& o) {
 static void run_edges(const AlignOpts& o) {
     std::printf("\n== edge cases\n");
     std::mt19937_64 rng(5);
-    std::uniform_int_distribution<int> base(0, 3);
+    pandia::uniform_int_distribution<int> base(0, 3);
     auto rnd = [&](int n) {
         std::string x(n, 'A');
         for (char& c : x) c = "ACGT"[base(rng)];
@@ -688,7 +689,7 @@ static void run_pairs(const AlignOpts& o, const std::string& pairs, const std::s
 static void run_motif() {
     std::printf("\n== align_motif\n");
     std::mt19937_64 rng(7);
-    std::uniform_int_distribution<int> base(0, 3);
+    pandia::uniform_int_distribution<int> base(0, 3);
     std::string ref(16000, 'A');
     for (char& c : ref) c = "ACGT"[base(rng)];
     const int Lr = (int)ref.size();

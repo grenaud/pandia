@@ -37,6 +37,7 @@
 // region, and keeps divergent but homologous regions. Statistics (identity, ins, del) count
 // the homologous columns only.
 #include "align.hpp"
+#include "rng.hpp"
 
 #include <algorithm>
 #include <array>
@@ -554,9 +555,9 @@ ClassFreq calibrated_model(const AlignOpts& o, double sub) {
     }
     // computed outside the lock (deterministic: concurrent computations give the same model)
     std::mt19937_64 rng(12345);
-    std::uniform_int_distribution<int> base(0, 3);
-    std::uniform_real_distribution<double> U(0, 1);
-    std::geometric_distribution<int> geo(1.0 / 3.0);
+    pandia::uniform_int_distribution<int> base(0, 3);
+    pandia::uniform_real_distribution<double> U(0, 1);
+    pandia::geometric_distribution<int> geo(1.0 / 3.0);
     const char* B = "ACGT";
     ClassFreq cnt{1, 1, 1, 1};
     Gotoh dp;

@@ -82,3 +82,27 @@ if(errors)
   message(FATAL_ERROR "example_apes6 failed:\n${errors}")
 endif()
 message(STATUS "example_apes6: ${n_checked} genomes placed and oriented as in the truth table")
+
+# With -DEXPECT_IDENTICAL=ON (ctest -R example_apes6_identical): the outputs must also be
+# byte-identical to those of the reference build (GCC 9.4 on x86-64 Linux, the build used for
+# the article). A failure here means that results depend on the platform or compiler.
+if(EXPECT_IDENTICAL)
+  set(want_fasta a9e93c9bc3205895133940691f877cc51cd83750879ae7ec7a672786e6d07337)
+  set(want_report.tsv c53cfb00c632de806f36964d37b096276a99860ded1826a40c6652b5caaaae5d)
+  set(want_tree.nwk d3e0c7364a268be8d51aa62a8572564cb96e214a0b7615fbb19dade6f1eb9a33)
+  set(want_order.txt 2b0af7c3d6f54c1cc520cfeec6ac29cbb452f9892fd15fe9c23bc0448bc2542b)
+  set(want_distances.tsv 3c67eae2b58efe1c144f7d3cc6347fd74f756826745e60edb8d10464c734aa70)
+  set(differ "")
+  foreach(ext fasta report.tsv tree.nwk order.txt distances.tsv)
+    file(SHA256 "${OUT}.${ext}" got)
+    if(NOT got STREQUAL want_${ext})
+      string(APPEND differ "  ${OUT}.${ext}: sha256 ${got}, expected ${want_${ext}}\n")
+    endif()
+  endforeach()
+  if(differ)
+    file(READ "${OUT}.distances.tsv" dist)
+    message(FATAL_ERROR "example_apes6_identical: outputs differ from the reference build:\n${differ}"
+                        "distances.tsv of this build:\n${dist}")
+  endif()
+  message(STATUS "example_apes6_identical: outputs identical to the reference build")
+endif()

@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "pipeline.hpp"
+#include "rng.hpp"
 #include "seqio.hpp"
 #include "util.hpp"
 
@@ -52,7 +53,7 @@ static std::string random_seq(size_t n) {
 // Descendant of `anc` with substitutions (rate sub), short indels (rate sub/10), rotated by a
 // random offset and reverse-complemented if rc.
 static Sim descend(const std::string& name, const std::string& anc, double sub, bool rc) {
-    std::uniform_real_distribution<double> U(0, 1);
+    pandia::uniform_real_distribution<double> U(0, 1);
     std::string s;
     std::vector<int> a;
     for (size_t i = 0; i < anc.size(); ++i) {
@@ -92,7 +93,7 @@ static int circ(long long a, long long b, long long L) {
 // ancestral position rot, reverse-complemented if rc.
 static Sim descend_subst(const std::string& name, const std::string& anc, double sub, const std::vector<int>& quiet,
                          const std::vector<int>& forced, long long rot, bool rc) {
-    std::uniform_real_distribution<double> U(0, 1);
+    pandia::uniform_real_distribution<double> U(0, 1);
     const long long L = (long long)anc.size();
     std::string s = anc;
     auto mutate = [&](long long i) { s[i] = ACGT[(std::string(ACGT).find(s[i]) + 1 + rng() % 3) % 4]; };

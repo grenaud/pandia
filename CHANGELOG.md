@@ -2,6 +2,10 @@
 
 ## 1.0.0
 
+- The same results on every platform: Pandia uses its own random variates (for the calibration
+  of its aligner) instead of the C++ library distributions, which differ between macOS and Linux,
+  and is compiled without fused multiply-add contraction. Outputs are byte-identical to those of
+  the build used for the article.
 - Pandia is now a **self-contained program**, written in C++17 (directory `cpp/`). It depends only
   on the C++ standard library and zlib and calls no external program: the vg toolkit is no
   longer needed.

@@ -45,3 +45,8 @@ Both builds compile with `-ffp-contract=off` (the Makefile adds it, with `-std=c
 `-pthread`, even when `CXXFLAGS` is set; the default optimization is `-O3`): without fused multiply-add contraction, the
 k-mer distances and the guide tree are identical on every platform. Results must not depend on
 the number of threads (`tests/test_pipeline.cpp` checks this).
+
+Random variates come from `src/rng.hpp`, not from the `std::` distributions, whose algorithms
+differ between standard libraries (libc++ on macOS, older and newer libstdc++). The tests
+`test_rng` and `example_apes6_identical` check that a build gives the same numbers and outputs as
+the build used for the article.

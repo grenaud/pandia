@@ -88,7 +88,7 @@ install(TARGETS pandia RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(PANDIA_BUILD_TESTS)
   enable_testing()
   set(PANDIA_TEST_DIR ${CMAKE_CURRENT_SOURCE_DIR}/cpp/tests)
-  foreach(t test_align test_pipeline)
+  foreach(t test_align test_pipeline test_rng)
     add_executable(${t} ${PANDIA_TEST_DIR}/${t}.cpp)
     target_link_libraries(${t} PRIVATE pandia_core)
     add_test(NAME ${t} COMMAND ${t} WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
@@ -101,6 +101,15 @@ if(PANDIA_BUILD_TESTS)
                    -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/examples/apes6.fasta
                    -DTRUTH=${CMAKE_CURRENT_SOURCE_DIR}/examples/apes6.truth.tsv
                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/example_apes6/apes6
+                   -P ${PANDIA_TEST_DIR}/run_example.cmake)
+  # Same run, and the outputs must be byte-identical to those of the article's build.
+  add_test(NAME example_apes6_identical
+           COMMAND ${CMAKE_COMMAND}
+                   -DPANDIA=$<TARGET_FILE:pandia>
+                   -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/examples/apes6.fasta
+                   -DTRUTH=${CMAKE_CURRENT_SOURCE_DIR}/examples/apes6.truth.tsv
+                   -DOUT=${CMAKE_CURRENT_BINARY_DIR}/example_apes6_identical/apes6
+                   -DEXPECT_IDENTICAL=ON
                    -P ${PANDIA_TEST_DIR}/run_example.cmake)
   add_test(NAME version COMMAND pandia --version)
   set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "^pandia ${PANDIA_VERSION}\n?$")
