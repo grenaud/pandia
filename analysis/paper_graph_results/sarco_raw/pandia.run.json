@@ -1,0 +1,72 @@
+{
+ "pandia_version": "0.2.0-dev",
+ "implementation": "graph",
+ "options": {
+  "threads": 4,
+  "k": null,
+  "sketch": null,
+  "ladder": "branch",
+  "order": "tree",
+  "start": "seed",
+  "snap": true,
+  "snap_max": 100,
+  "relatives": 4,
+  "min_identity": 0.5,
+  "min_aligned": 0.5,
+  "components": true,
+  "conserved_origin": true,
+  "start_check_bp": 250,
+  "output_order": "input",
+  "align": {
+   "ks": [
+    15,
+    11
+   ],
+   "bin_bp": 64,
+   "min_votes": 20,
+   "lookback": 50,
+   "max_gap": 20000,
+   "match": 1,
+   "mismatch": -1,
+   "gap_open": -2,
+   "gap_ext": -1,
+   "band_threshold": 50000,
+   "band_pad": 64,
+   "max_dp_cells": 50000000,
+   "chain_ks": [
+    11
+   ],
+   "chain_gap_scale": 0.01,
+   "chain_gap_cap": 2e+01,
+   "gap_ks": [
+    11,
+    9
+   ],
+   "gap_depth": 3,
+   "clean_switch": 1e+01,
+   "clean_floor_sub": 0.3,
+   "clean_adapt": 2.0,
+   "clean_adapt_floor": 0.12,
+   "clean_adapt_max_run": 400
+  },
+  "graph_align": {
+   "anchor_min": 12,
+   "anchor_trim": 3,
+   "end_pad": 64,
+   "node_max_bp": 32
+  }
+ },
+ "elapsed_s": 20.05,
+ "n_sequences": 136,
+ "n_placed": 136,
+ "n_flipped": 2,
+ "start_snap_bp": 32,
+ "n_components": 1,
+ "n_start_flags": 0,
+ "graph": {
+  "nodes": 100149,
+  "edges": 177943,
+  "bp": 146919,
+  "paths": 136
+ }
+}

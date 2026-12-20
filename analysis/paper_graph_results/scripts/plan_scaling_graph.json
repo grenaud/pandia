@@ -1,0 +1,66 @@
+{
+ "root": "bench_data/sim_root.fasta",
+ "empirical_dir": "bench_data/empirical",
+ "tools": [
+  "pandia_graph"
+ ],
+ "timeout_s": 28800,
+ "msa": false,
+ "cases": [
+  {
+   "kind": "sim",
+   "n": 10,
+   "depth": 0.1,
+   "mode": "shift_rc",
+   "reps": 1
+  },
+  {
+   "kind": "sim",
+   "n": 20,
+   "depth": 0.1,
+   "mode": "shift_rc",
+   "reps": 1
+  },
+  {
+   "kind": "sim",
+   "n": 40,
+   "depth": 0.1,
+   "mode": "shift_rc",
+   "reps": 1
+  },
+  {
+   "kind": "sim",
+   "n": 80,
+   "depth": 0.1,
+   "mode": "shift_rc",
+   "reps": 1
+  },
+  {
+   "kind": "sim",
+   "n": 160,
+   "depth": 0.1,
+   "mode": "shift_rc",
+   "reps": 1
+  },
+  {
+   "kind": "sim",
+   "n": 320,
+   "depth": 0.1,
+   "mode": "shift_rc",
+   "reps": 1
+  },
+  {
+   "kind": "sim",
+   "n": 640,
+   "depth": 0.1,
+   "mode": "shift_rc",
+   "reps": 1
+  }
+ ],
+ "circuclust_configs": {
+  "circuclust": 0.5,
+  "circuclust_id03": 0.3
+ },
+ "_comment": "Graph-version paper runs (copy of plan_scaling_cpp.json): tools ['pandia_graph'], msa off during timing (MSA metrics after all timed runs), GFA kept.",
+ "drop_gfa": false
+}

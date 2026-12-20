@@ -1,0 +1,85 @@
+# Continuous integration: build Pandia (C++17, zlib) and run its tests on every push and pull
+# request, with CMake on Linux (GCC and Clang) and macOS, and with the Makefile in cpp/ on Linux.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cmake:
+    name: cmake (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ubuntu-gcc
+            os: ubuntu-latest
+            cxx: g++
+          - name: ubuntu-clang
+            os: ubuntu-latest
+            cxx: clang++
+          - name: macos
+            os: macos-latest
+            cxx: clang++
+    env:
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake g++ clang zlib1g-dev
+
+      # macOS: CMake is preinstalled on the runner and zlib comes with the SDK.
+
+      - name: Tool versions
+        run: |
+          cmake --version | head -n 1
+          "$CXX" --version | head -n 1
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --parallel 4
+
+      - name: Test
+        working-directory: build
+        run: ctest --output-on-failure
+
+  make:
+    name: make (ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make g++ zlib1g-dev
+
+      - name: Build
+        working-directory: cpp
+        run: make -j 4
+
+      - name: Test
+        working-directory: cpp
+        run: |
+          make test
+          bin/pandia --version

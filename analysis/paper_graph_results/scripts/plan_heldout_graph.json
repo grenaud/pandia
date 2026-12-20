@@ -1,0 +1,157 @@
+{
+ "_comment": "Graph-version paper runs (copy of plan_heldout.json): tools ['pandia_graph'], msa off during timing (MSA metrics after all timed runs), GFA kept.",
+ "root": "bench_data/sim_root.fasta",
+ "empirical_dir": "bench_data/empirical",
+ "tools": [
+  "pandia_graph"
+ ],
+ "circuclust_configs": {
+  "circuclust": 0.5,
+  "circuclust_id03": 0.3
+ },
+ "timeout_s": 14400,
+ "msa": false,
+ "drop_gfa": false,
+ "cases": [
+  {
+   "kind": "sim",
+   "n": 10,
+   "depth": 0.02,
+   "mode": "shift",
+   "reps": 10
+  },
+  {
+   "kind": "sim",
+   "n": 10,
+   "depth": 0.05,
+   "mode": "shift",
+   "reps": 10
+  },
+  {
+   "kind": "sim",
+   "n": 10,
+   "depth": 0.1,
+   "mode": "shift",
+   "reps": 10
+  },
+  {
+   "kind": "sim",
+   "n": 10,
+   "depth": 0.2,
+   "mode": "shift",
+   "reps": 10
+  },
+  {
+   "kind": "sim",
+   "n": 10,
+   "depth": 0.3,
+   "mode": "shift",
+   "reps": 10
+  },
+  {
+   "kind": "sim",
+   "n": 10,
+   "depth": 0.4,
+   "mode": "shift",
+   "reps": 10
+  },
+  {
+   "kind": "sim",
+   "n": 10,
+   "depth": 0.02,
+   "mode": "shift_rc",
+   "reps": 10
+  },
+  {
+   "kind": "sim",
+   "n": 10,
+   "depth": 0.05,
+   "mode": "shift_rc",
+   "reps": 10
+  },
+  {
+   "kind": "sim",
+   "n": 10,
+   "depth": 0.1,
+   "mode": "shift_rc",
+   "reps": 10
+  },
+  {
+   "kind": "sim",
+   "n": 10,
+   "depth": 0.2,
+   "mode": "shift_rc",
+   "reps": 10
+  },
+  {
+   "kind": "sim",
+   "n": 10,
+   "depth": 0.3,
+   "mode": "shift_rc",
+   "reps": 10
+  },
+  {
+   "kind": "sim",
+   "n": 10,
+   "depth": 0.4,
+   "mode": "shift_rc",
+   "reps": 10
+  },
+  {
+   "kind": "sim",
+   "n": 25,
+   "depth": 0.02,
+   "mode": "shift",
+   "reps": 6
+  },
+  {
+   "kind": "sim",
+   "n": 25,
+   "depth": 0.1,
+   "mode": "shift",
+   "reps": 6
+  },
+  {
+   "kind": "sim",
+   "n": 25,
+   "depth": 0.3,
+   "mode": "shift",
+   "reps": 6
+  },
+  {
+   "kind": "sim",
+   "n": 25,
+   "depth": 0.1,
+   "mode": "shift_rc",
+   "reps": 6
+  },
+  {
+   "kind": "sim",
+   "n": 50,
+   "depth": 0.02,
+   "mode": "shift",
+   "reps": 4
+  },
+  {
+   "kind": "sim",
+   "n": 50,
+   "depth": 0.1,
+   "mode": "shift",
+   "reps": 4
+  },
+  {
+   "kind": "sim",
+   "n": 50,
+   "depth": 0.3,
+   "mode": "shift",
+   "reps": 4
+  },
+  {
+   "kind": "sim",
+   "n": 50,
+   "depth": 0.1,
+   "mode": "shift_rc",
+   "reps": 4
+  }
+ ]
+}

@@ -1,0 +1,169 @@
+pandia: INFO: k-mer profiles: k=11
+pandia: INFO: seed: JQ782214.1 (16998 bp)
+pandia: INFO: [1/135] OR209186.1: identity 0.905, aligned 99.8%, passes 1
+pandia: INFO: [2/135] OR063930.1: identity 0.886, aligned 90.2%, passes 2
+pandia: WARNING: NC_059712.1: only 85.4% of the sequence aligned to the graph
+pandia: INFO: [3/135] NC_059712.1: identity 0.895, aligned 85.4%, passes 3
+pandia: INFO: [4/135] MN481406.1: identity 0.907, aligned 97.7%, passes 4
+pandia: INFO: [5/135] KF701062.1: identity 0.862, aligned 99.1%, passes 4
+pandia: INFO: [6/135] FJ769854.1: identity 0.927, aligned 97.1%, passes 4
+pandia: INFO: [7/135] FJ769844.1: identity 0.974, aligned 98.7%, passes 4
+pandia: INFO: [8/135] FJ769842.1: identity 0.961, aligned 97.8%, passes 4
+pandia: INFO: [9/135] NC_054275.1: identity 0.951, aligned 95.7%, passes 4
+pandia: INFO: [10/135] GQ358927.1: identity 0.949, aligned 97.5%, passes 4
+pandia: INFO: [11/135] NC_007978.1: identity 0.954, aligned 97.7%, passes 4
+pandia: INFO: [12/135] OR187459.1: identity 0.956, aligned 99.5%, passes 4
+pandia: INFO: [13/135] KM434134.1: identity 0.952, aligned 97.8%, passes 4
+pandia: INFO: [14/135] OL335994.1: identity 0.956, aligned 95.6%, passes 4
+pandia: WARNING: KJ190957.1: only 86.9% of the sequence aligned to the graph
+pandia: INFO: [15/135] KJ190957.1: identity 0.961, aligned 86.9%, passes 4
+pandia: WARNING: HM640212.1: only 88.7% of the sequence aligned to the graph
+pandia: INFO: [16/135] HM640212.1: identity 0.958, aligned 88.7%, passes 4
+pandia: INFO: [17/135] NC_061952.1: identity 0.949, aligned 93.2%, passes 4
+pandia: INFO: [18/135] NC_023779.1: identity 0.942, aligned 98.3%, passes 4
+pandia: INFO: [19/135] MG735217.1: identity 0.979, aligned 100.0%, passes 4
+pandia: INFO: [20/135] FJ752429.1: identity 0.971, aligned 99.8%, passes 4
+pandia: INFO: [21/135] NC_029340.1: identity 0.963, aligned 99.1%, passes 4
+pandia: INFO: [22/135] AF363031.1: identity 0.956, aligned 98.0%, passes 4
+pandia: INFO: [23/135] KR821135.1: identity 0.974, aligned 99.3%, passes 4
+pandia: INFO: [24/135] MN720361.1: identity 0.973, aligned 99.0%, passes 4
+pandia: INFO: [25/135] KC771255.1: identity 0.987, aligned 99.9%, passes 4
+pandia: INFO: [26/135] OR885305.1: identity 0.948, aligned 96.7%, passes 4
+pandia: INFO: [27/135] MN356353.1: identity 0.960, aligned 98.2%, passes 4
+pandia: INFO: [28/135] NC_026701.1: identity 0.965, aligned 98.6%, passes 4
+pandia: INFO: [29/135] NC_015074.1: identity 0.969, aligned 98.5%, passes 4
+pandia: INFO: [30/135] NC_019668.1: identity 0.975, aligned 93.6%, passes 4
+pandia: INFO: [31/135] NC_045387.1: identity 0.969, aligned 93.3%, passes 4
+pandia: INFO: [32/135] MN848144.1: identity 0.977, aligned 99.3%, passes 4
+pandia: INFO: [33/135] KX181886.1: identity 0.971, aligned 97.4%, passes 4
+pandia: INFO: [34/135] KX397391.1: identity 0.974, aligned 96.3%, passes 4
+pandia: INFO: [35/135] OP380566.1: identity 0.974, aligned 97.2%, passes 4
+pandia: INFO: [36/135] NC_018827.1: identity 0.979, aligned 98.2%, passes 4
+pandia: INFO: [37/135] MN356441.1: identity 0.978, aligned 99.8%, passes 4
+pandia: INFO: [38/135] BK062960.1: identity 0.983, aligned 99.9%, passes 4
+pandia: INFO: [39/135] KU705747.1: identity 0.985, aligned 99.9%, passes 4
+pandia: INFO: [40/135] KU705750.1: identity 0.995, aligned 100.0%, passes 4
+pandia: INFO: [41/135] MW929090.1: identity 0.986, aligned 99.3%, passes 4
+pandia: INFO: [42/135] KM078782.1: identity 0.984, aligned 99.9%, passes 4
+pandia: INFO: [43/135] NC_025598.1: identity 0.988, aligned 99.9%, passes 4
+pandia: INFO: [44/135] NC_028036.1: identity 0.985, aligned 99.9%, passes 4
+pandia: INFO: [45/135] MN356318.1: identity 0.973, aligned 98.6%, passes 4
+pandia: INFO: [46/135] MN356359.1: identity 0.978, aligned 97.8%, passes 4
+pandia: INFO: [47/135] AY016015.1: identity 0.964, aligned 97.1%, passes 4
+pandia: INFO: [48/135] NC_002673.1: identity 1.000, aligned 100.0%, passes 4
+pandia: INFO: [49/135] NC_002781.3: identity 0.956, aligned 98.4%, passes 4
+pandia: INFO: [50/135] MT372822.1: identity 0.902, aligned 95.3%, passes 4
+pandia: INFO: [51/135] NC_026027.1: identity 0.957, aligned 99.7%, passes 4
+pandia: INFO: [52/135] NC_002073.3: identity 0.942, aligned 97.8%, passes 4
+pandia: INFO: [53/135] NC_011074.1: identity 0.862, aligned 98.3%, passes 4
+pandia: INFO: [54/135] NC_028048.1: identity 0.852, aligned 92.2%, passes 4
+pandia: INFO: [55/135] NC_070409.1: identity 0.928, aligned 99.7%, passes 4
+pandia: INFO: [56/135] NC_012816.1: identity 0.928, aligned 99.3%, passes 4
+pandia: INFO: [57/135] PV088966.1: identity 0.928, aligned 96.3%, passes 4
+pandia: INFO: [58/135] NC_072633.1: identity 0.929, aligned 99.0%, passes 4
+pandia: INFO: [59/135] NC_012445.1: identity 0.864, aligned 98.4%, passes 4
+pandia: INFO: [60/135] MH000177.1: identity 0.921, aligned 99.5%, passes 4
+pandia: INFO: [61/135] OQ076335.1: identity 0.942, aligned 99.7%, passes 4
+pandia: INFO: [62/135] MH481135.1: identity 0.920, aligned 97.0%, passes 4
+pandia: INFO: [63/135] NC_018050.1: identity 0.908, aligned 99.4%, passes 4
+pandia: INFO: [64/135] MH102403.1: identity 0.904, aligned 99.7%, passes 4
+pandia: INFO: [65/135] NC_011118.1: identity 0.950, aligned 98.0%, passes 4
+pandia: INFO: [66/135] NC_013445.1: identity 0.947, aligned 99.5%, passes 4
+pandia: INFO: [67/135] NC_010642.1: identity 0.951, aligned 98.4%, passes 4
+pandia: INFO: [68/135] MN320451.1: identity 0.961, aligned 96.8%, passes 4
+pandia: INFO: [69/135] NC_053972.1: identity 0.967, aligned 99.9%, passes 4
+pandia: INFO: [70/135] OQ420428.1: identity 0.962, aligned 99.4%, passes 4
+pandia: INFO: [71/135] HQ439484.1: identity 0.972, aligned 97.7%, passes 4
+pandia: INFO: [72/135] MG602790.1: identity 0.969, aligned 97.9%, passes 4
+pandia: INFO: [73/135] AB245427.2: identity 0.974, aligned 99.4%, passes 4
+pandia: INFO: [74/135] KX609626.1: identity 0.980, aligned 97.3%, passes 4
+pandia: INFO: [75/135] NC_013751.1: identity 0.982, aligned 99.2%, passes 4
+pandia: INFO: [76/135] JX446401.1: identity 0.980, aligned 99.3%, passes 4
+pandia: INFO: [77/135] NC_018603.1: identity 1.000, aligned 100.0%, passes 4
+pandia: INFO: [78/135] NC_020617.1: identity 0.984, aligned 99.1%, passes 4
+pandia: INFO: [79/135] MN536288.1: identity 0.968, aligned 99.7%, passes 4
+pandia: INFO: [80/135] MN536275.1: identity 1.000, aligned 100.0%, passes 4
+pandia: INFO: [81/135] MN536262.1: identity 1.000, aligned 100.0%, passes 4
+pandia: INFO: [82/135] MN536289.1: identity 1.000, aligned 100.0%, passes 4
+pandia: INFO: [83/135] MN536335.1: identity 1.000, aligned 100.0%, passes 4
+pandia: INFO: [84/135] MN536284.1: identity 1.000, aligned 100.0%, passes 4
+pandia: INFO: [85/135] NC_042218.1: identity 0.985, aligned 100.0%, passes 4
+pandia: INFO: [86/135] NC_006929.1: identity 0.979, aligned 99.9%, passes 4
+pandia: INFO: [87/135] MN443911.1: identity 0.963, aligned 99.9%, passes 4
+pandia: INFO: [88/135] NC_029375.1: identity 0.967, aligned 99.6%, passes 4
+pandia: INFO: [89/135] NC_024563.1: identity 0.962, aligned 98.4%, passes 4
+pandia: INFO: [90/135] KM092492.1: identity 0.964, aligned 99.0%, passes 4
+pandia: INFO: [91/135] KR560064.1: identity 0.965, aligned 97.8%, passes 4
+pandia: INFO: [92/135] MF143480.1: identity 0.966, aligned 98.7%, passes 4
+pandia: INFO: [93/135] KM233172.1: identity 0.977, aligned 94.6%, passes 4
+pandia: INFO: [94/135] NC_048490.1: identity 0.960, aligned 99.8%, passes 4
+pandia: INFO: [95/135] MT041703.1: identity 0.950, aligned 99.9%, passes 4
+pandia: INFO: [96/135] NC_021961.1: identity 0.959, aligned 99.6%, passes 4
+pandia: INFO: [97/135] NC_023963.1: identity 0.956, aligned 99.9%, passes 4
+pandia: INFO: [98/135] KC757394.1: identity 0.966, aligned 99.7%, passes 4
+pandia: INFO: [99/135] OQ199621.1: identity 0.971, aligned 100.0%, passes 4
+pandia: INFO: [100/135] OQ199620.1: identity 0.999, aligned 100.0%, passes 4
+pandia: INFO: [101/135] OQ199666.1: identity 0.990, aligned 100.0%, passes 4
+pandia: INFO: [102/135] KJ567054.1: identity 0.983, aligned 99.6%, passes 4
+pandia: INFO: [103/135] NC_019583.1: identity 0.972, aligned 99.9%, passes 4
+pandia: INFO: [104/135] NC_012766.1: identity 0.964, aligned 99.8%, passes 4
+pandia: INFO: [105/135] NC_025316.1: identity 0.963, aligned 99.8%, passes 4
+pandia: INFO: [106/135] MN296708.1: identity 0.976, aligned 99.9%, passes 4
+pandia: INFO: [107/135] EF535828.1: identity 0.966, aligned 99.9%, passes 4
+pandia: INFO: [108/135] OL677856.1: identity 0.988, aligned 94.9%, passes 4
+pandia: INFO: [109/135] OL677847.1: identity 0.987, aligned 99.9%, passes 4
+pandia: INFO: [110/135] KP694301.1: identity 0.968, aligned 100.0%, passes 4
+pandia: INFO: [111/135] KY018919.1: identity 0.975, aligned 99.9%, passes 4
+pandia: INFO: [112/135] NC_027683.1: identity 0.964, aligned 99.8%, passes 4
+pandia: INFO: [113/135] NC_031802.1: identity 0.968, aligned 99.9%, passes 4
+pandia: INFO: [114/135] EU031048.1: identity 0.972, aligned 100.0%, passes 4
+pandia: INFO: [115/135] NC_081580.1: identity 0.973, aligned 100.0%, passes 4
+pandia: INFO: [116/135] NC_021129.1: identity 0.972, aligned 99.8%, passes 4
+pandia: INFO: [117/135] KC789518.1: identity 0.965, aligned 99.2%, passes 4
+pandia: INFO: [118/135] KJ648495.1: identity 0.972, aligned 100.0%, passes 4
+pandia: INFO: [119/135] NC_063779.1: identity 0.970, aligned 99.9%, passes 4
+pandia: INFO: [120/135] MW592439.1: identity 0.973, aligned 100.0%, passes 4
+pandia: INFO: [121/135] OR077932.1: identity 0.970, aligned 99.5%, passes 4
+pandia: INFO: [122/135] NC_038163.1: identity 0.968, aligned 99.9%, passes 4
+pandia: INFO: [123/135] ON400095.1: identity 0.961, aligned 99.7%, passes 4
+pandia: INFO: [124/135] NC_005797.1: identity 0.952, aligned 99.9%, passes 4
+pandia: INFO: [125/135] AY728213.1: identity 0.948, aligned 99.9%, passes 4
+pandia: INFO: [126/135] JN089398.1: identity 0.958, aligned 92.7%, passes 4
+pandia: WARNING: MW551526.1: only 83.7% of the sequence aligned to the graph
+pandia: INFO: [127/135] MW551526.1: identity 0.938, aligned 83.7%, passes 4
+pandia: INFO: [128/135] NC_065297.1: identity 0.942, aligned 93.3%, passes 4
+pandia: INFO: [129/135] MZ571365.1: identity 0.942, aligned 90.9%, passes 4
+pandia: INFO: [130/135] DQ512876.1: identity 0.957, aligned 91.6%, passes 4
+pandia: INFO: [131/135] KF798195.1: identity 0.959, aligned 99.9%, passes 4
+pandia: WARNING: KT223827.1: only 87.9% of the sequence aligned to the graph
+pandia: INFO: [132/135] KT223827.1: identity 0.958, aligned 87.9%, passes 4
+pandia: INFO: [133/135] NC_005794.2: identity 0.965, aligned 94.6%, passes 4
+pandia: WARNING: EU115993.1: only 89.1% of the sequence aligned to the graph
+pandia: INFO: [134/135] EU115993.1: identity 0.972, aligned 89.1%, passes 4
+pandia: INFO: [135/135] EU789363.1: identity 0.970, aligned 90.2%, passes 4
+pandia: INFO: graph: 100149 nodes, 177943 edges, 146919 bp, 136 paths
+pandia: INFO: start moved 32 bp to the nearest node shared by the most sequences
+pandia: 136 sequences, 2 reverse-complemented, 0 unplaced; output in /dev/shm/bench_graph/bench_runs/sarco_raw_graph/pandia.fasta
+	Command being timed: "/dev/shm/bench_graph/build/pandia -i /home/gabriel/projects/pandia/bench_data/empirical/sarcopterygii.fasta -o /dev/shm/bench_graph/bench_runs/sarco_raw_graph/pandia -t 4"
+	User time (seconds): 33.64
+	System time (seconds): 0.45
+	Percent of CPU this job got: 169%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:20.08
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 257800
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 88039
+	Voluntary context switches: 384
+	Involuntary context switches: 4531
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 0
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

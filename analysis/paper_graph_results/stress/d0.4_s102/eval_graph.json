@@ -1,0 +1,91 @@
+{
+ "n": 10,
+ "per_seq": {
+  "L001": {
+   "valid": true,
+   "strand": "+",
+   "start": 14257,
+   "db_orient": 1,
+   "start_col": 17782,
+   "start_err": 0
+  },
+  "L008": {
+   "valid": true,
+   "strand": "+",
+   "start": 14054,
+   "db_orient": 1,
+   "start_col": 17782,
+   "start_err": 0
+  },
+  "L009": {
+   "valid": true,
+   "strand": "+",
+   "start": 14049,
+   "db_orient": 1,
+   "start_col": 17782,
+   "start_err": 0
+  },
+  "L010": {
+   "valid": true,
+   "strand": "+",
+   "start": 14067,
+   "db_orient": 1,
+   "start_col": 17782,
+   "start_err": 0
+  },
+  "L007": {
+   "valid": true,
+   "strand": "+",
+   "start": 14087,
+   "db_orient": 1,
+   "start_col": 17782,
+   "start_err": 0
+  },
+  "L002": {
+   "valid": true,
+   "strand": "+",
+   "start": 14072,
+   "db_orient": 1,
+   "start_col": 17782,
+   "start_err": 0
+  },
+  "L003": {
+   "valid": true,
+   "strand": "+",
+   "start": 14312,
+   "db_orient": 1,
+   "start_col": 17782,
+   "start_err": 0
+  },
+  "L005": {
+   "valid": true,
+   "strand": "+",
+   "start": 14291,
+   "db_orient": 1,
+   "start_col": 17794,
+   "start_err": 12
+  },
+  "L006": {
+   "valid": true,
+   "strand": "+",
+   "start": 14096,
+   "db_orient": 1,
+   "start_col": 17794,
+   "start_err": 12
+  },
+  "L004": {
+   "valid": true,
+   "strand": "+",
+   "start": 14509,
+   "db_orient": 1,
+   "start_col": 17782,
+   "start_err": 0
+  }
+ },
+ "valid": 1.0,
+ "orient_acc": 1.0,
+ "start_err_median": 0.0,
+ "start_err_mean": 2.4,
+ "start_within10": 0.8,
+ "start_within100": 1.0
+}

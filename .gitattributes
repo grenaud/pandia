@@ -1,0 +1,6 @@
+# GitHub language statistics: count the program (C++, cpp/), not the scripts that reproduce the
+# article (analysis/, bench/) or the earlier Python implementation (0.1.0: src/pandia, tests/).
+analysis/** linguist-detectable=false
+bench/** linguist-detectable=false
+src/pandia/** linguist-detectable=false
+tests/** linguist-detectable=false

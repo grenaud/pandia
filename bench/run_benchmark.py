@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Benchmark pandia against MARS.
+"""Benchmark pandia against MARS (and, in the supplementary comparisons, rotate and circuclust).
 
 usage: run_benchmark.py PLAN.json OUTDIR [--jobs 2] [--threads 4] [--only REGEX] [--data-dir DIR]
 
@@ -142,6 +142,10 @@ def timed(cmd, log, timeout):
     return rc, wall, peak[0] or None, round(cpu, 2)
 
 
+plan_rotate_configs = {}
+plan_circuclust_configs = {}
+
+
 def run_tool(tool, d, threads, timeout, vg):
     inp = os.path.join(d, "input.fasta")
     od = os.path.join(d, tool)
@@ -157,10 +161,48 @@ def run_tool(tool, d, threads, timeout, vg):
         cmd = [sys.executable, "-m", "pandia", "-i", inp, "-o", os.path.join(od, "pandia"),
                "-t", str(threads), "--vg", vg]
         out = os.path.join(od, "pandia.fasta")
+    elif tool == "pandia_cpp":
+        # vg-free C++ reimplementation (cpp/); same outputs and report columns, prefix "pandia"
+        exe = os.environ.get("PANDIA_CPP",
+                             os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cpp", "bin", "pandia"))
+        cmd = [exe, "-i", inp, "-o", os.path.join(od, "pandia"), "-t", str(threads)]
+        out = os.path.join(od, "pandia.fasta")
+    elif tool == "pandia_graph":
+        # Pandia 2.0.0: C++ pipeline on the in-house variation graph; same outputs and
+        # report columns as pandia_cpp, plus pandia.gfa
+        exe = os.environ.get("PANDIA_GRAPH",
+                             os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cpp", "bin", "pandia"))
+        cmd = [exe, "-i", inp, "-o", os.path.join(od, "pandia"), "-t", str(threads)]
+        out = os.path.join(od, "pandia.fasta")
     elif tool in ("mars", "mars_exact"):
         out = os.path.join(od, "rotated.fasta")
         cmd = ["mars", "-a", "DNA", "-i", inp, "-o", out, "-m", "1" if tool == "mars_exact" else "0",
                "-T", str(threads)]
+    elif tool.startswith("rotate"):
+        # rotate (Durbin et al. 2023) rotates every record to start at a user-supplied anchor
+        # string, searched on both strands; records without exactly one hit are dropped.
+        # The anchor and mismatch budget come from the plan: "rotate_configs": {tool: [anchor, m]}
+        anchor, mm = plan_rotate_configs[tool]
+        out = os.path.join(od, "rotated.fasta")
+        cmd = ["rotate", "-s", anchor, "-m", str(mm), "-o", out, inp]
+    elif tool.startswith("circuclust"):
+        # circuclust v2.0 (Edgar): UCLUST-style clustering with circular global alignment on both
+        # strands. With -rotated, every cluster member is rotated (and reverse-complemented if it
+        # hits the minus strand) to start where it aligns to the start of its centroid, the longest
+        # sequence. Members of different clusters are not brought into a common frame.
+        # (-rotate, which aligns all sequences to the first one, aborts on mitogenome-sized input:
+        # "ViterbiFastMem, seqs too long".)
+        out = os.path.join(od, "rotated.fasta")
+        # minimum identity from the plan: "circuclust_configs": {tool: id}; default 0.5
+        min_id = plan_circuclust_configs.get(tool, 0.5)
+        cmd = ["circuclust", "-cluster", inp, "-id", str(min_id), "-threads", str(threads),
+               "-rotated", out, "-tsvout", os.path.join(od, "hits.tsv")]
+    elif tool == "anvio":
+        # anvi'o v9 anvi-reorient-genomes (Eren & Henoch): every genome is rotated and, if needed,
+        # reverse-complemented to match one automatically selected reference, itself rotated to a
+        # conserved start; see bench/anvio_reorient.py (one FASTA per genome, output in input order)
+        out = os.path.join(od, "rotated.fasta")
+        cmd = [sys.executable, os.path.join(BENCH, "anvio_reorient.py"), inp, out, "--threads", str(threads)]
     elif tool == "input":
         return inp, 0, 0.0, None, 0.0
     else:
@@ -194,8 +236,8 @@ def job(case, tool, plan, outdir, threads, results, vg):
            "threads": threads}
     # pandia exits 2 when some sequence could not be placed in the graph: the output is still
     # complete (those sequences are rotated by k-mer voting) and is evaluated like any other
-    ok_rc = (0, 2) if tool == "pandia" else (0,)
-    if tool == "pandia" and rc in ok_rc:
+    ok_rc = (0, 2) if tool in ("pandia", "pandia_cpp", "pandia_graph") else (0,)
+    if tool in ("pandia", "pandia_cpp", "pandia_graph") and rc in ok_rc:
         rep = os.path.join(d, tool, "pandia.report.tsv")
         try:
             with open(rep) as fh:
@@ -207,6 +249,13 @@ def job(case, tool, plan, outdir, threads, results, vg):
             rec["start_flags"] = sum("start disagrees" in n for n in notes)
         except (OSError, csv.Error) as e:
             rec["report_error"] = str(e)[-300:]
+        if tool == "pandia_graph":
+            try:
+                with open(os.path.join(d, tool, "pandia.run.json")) as fh:
+                    g = json.load(fh).get("graph", {})
+                rec.update({f"graph_{k}": g[k] for k in ("nodes", "edges", "bp") if k in g})
+            except (OSError, ValueError) as e:
+                rec["report_error"] = str(e)[-300:]
     if rc in ok_rc and os.path.exists(out) and os.path.getsize(out) > 0:
         try:
             ev = evaluate(out, ref, true_aln, msa=plan.get("msa", True), threads=threads)
@@ -220,7 +269,7 @@ def job(case, tool, plan, outdir, threads, results, vg):
             rec["eval_error"] = str(e)[-500:]
     else:
         rec["failed"] = True
-    if tool == "pandia":
+    if tool in ("pandia", "pandia_graph"):
         gfa = os.path.join(d, tool, "pandia.gfa")
         if plan.get("drop_gfa", True) and os.path.exists(gfa):
             os.remove(gfa)
@@ -247,6 +296,8 @@ def main():
                          "resolved (default: the repository root, the parent of bench/)")
     a = ap.parse_args()
     plan = json.load(open(a.plan))
+    plan_rotate_configs.update(plan.get("rotate_configs", {}))
+    plan_circuclust_configs.update(plan.get("circuclust_configs", {}))
     for key in ("root", "empirical_dir"):
         if key in plan and not os.path.isabs(plan[key]):
             plan[key] = os.path.join(os.path.abspath(a.data_dir), plan[key])

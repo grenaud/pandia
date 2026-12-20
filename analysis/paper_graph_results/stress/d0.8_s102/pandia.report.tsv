@@ -1,0 +1,11 @@
+name	index	order	length	placed	strand	cut	identity	aligned_frac	passes	min_k	extrapolated_bp	shared_bp	inversion_bp	kmer_cis	kmer_trans	kmer_agrees	component	kmer_start_diff	note
+L001	0	1	16844	True	-	14971	NA	NA	1	11	0	16844	0	73	223	yes	2	NA	founded a new component (no usable alignment: identity 0.637, 1.8% aligned); graph component 2: start tied to the reference component by k-mer voting (lower confidence); start not checked (no local k-mer evidence near the start)
+L008	1	4	16044	True	+	2838	0.9153	0.9862	4	15	0	14632	0	6409	57	yes	0	0	
+L009	2	3	16024	True	-	7337	0.9823	0.9966	3	15	0	15722	0	50	13267	yes	0	-4	
+L010	3	2	15980	True	+	2	NA	NA	2	11	0	15980	0	15895	52	yes	0	-1	founded a new component (no usable alignment: identity 0.646, 8.4% aligned)
+L007	4	5	16181	True	+	7044	0.8223	0.9695	4	15	0	12905	0	1925	52	yes	0	1	
+L002	5	0	16799	True	-	1809	1.0000	1.0000	0	0	0	16799	0	82	290	yes	1	17	graph component 1: start tied to the reference component by k-mer voting (lower confidence)
+L003	6	9	16538	True	-	13507	NA	NA	8	11	0	16538	0	70	216	yes	4	0	founded a new component (no usable alignment: identity 0.636, 42.3% aligned); graph component 4: start tied to the reference component by k-mer voting (lower confidence)
+L005	7	6	16789	True	+	9204	NA	NA	6	11	0	16789	0	234	64	yes	3	7	founded a new component (no usable alignment: identity 0.624, 3.4% aligned); graph component 3: start tied to the reference component by k-mer voting (lower confidence)
+L006	8	7	16412	True	+	1069	0.6901	0.9206	4	15	0	11317	0	223	79	yes	3	12	graph component 3: start tied to the reference component by k-mer voting (lower confidence)
+L004	9	8	16806	True	-	1334	0.7229	0.9250	4	11	0	10541	0	64	224	yes	3	8	graph component 3: start tied to the reference component by k-mer voting (lower confidence)

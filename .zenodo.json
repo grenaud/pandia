@@ -1,18 +1,53 @@
 {
-  "title": "Pandia: rotating and orienting circular genomes for multiple sequence alignment by progressive variation-graph alignment",
+  "title": "Pandia: rotating and orienting circular genomes for multiple sequence alignment by progressive circular alignment",
   "upload_type": "software",
-  "description": "Pandia rotates and reverse-complements a set of circular genomes (such as mitochondrial genomes) so that all start at the same homologous position and lie on the same strand before multiple sequence alignment. It orders the sequences along a neighbor-joining tree of strand- and rotation-invariant k-mer distances, grows a variation graph with vg giraffe in this order, and cuts every sequence at the position homologous to a common start, in a common orientation. This archive contains the code, the benchmark scripts and the analysis scripts used in the accompanying article.",
+  "version": "2.0.0",
+  "description": "Pandia rotates and reverse-complements a set of circular genomes (such as mitochondrial genomes) so that all start at the same homologous position and lie on the same strand before multiple sequence alignment. It orders the sequences along a neighbor-joining tree of strand- and rotation-invariant k-mer distances and builds a pangenome variation graph in this order: each genome is oriented by circular pairwise alignment to its closest already placed relatives, aligned to the graph, which holds the variation of all genomes placed so far, by anchor-chained partial-order alignment, and added to it as a circular path. A common start is projected through the graph onto every path, and every sequence is cut at the position homologous to it, in a common orientation; the graph is written in GFA format. Version 2.0.0 is a self-contained C++17 program that builds the graph in-house, depends only on the C++ standard library and zlib, and calls no external program. This archive contains the code, the benchmark scripts and the analysis scripts used in the accompanying article.",
   "creators": [
-    {"name": "Balicki, Alexandra", "affiliation": "Technical University of Denmark; The University of Queensland"},
-    {"name": "Jørgensen, André", "affiliation": "Technical University of Denmark"},
-    {"name": "Vogel, Nicola", "affiliation": "Technical University of Denmark; University of Copenhagen"},
-    {"name": "Rubin, Joshua", "affiliation": "Technical University of Denmark; The University of British Columbia"},
-    {"name": "Sackett, Peter Wad", "affiliation": "Technical University of Denmark"},
-    {"name": "Renaud, Gabriel", "affiliation": "Université Laval; Technical University of Denmark"}
+    {
+      "name": "Balicki, Alexandra",
+      "affiliation": "Technical University of Denmark; The University of Queensland"
+    },
+    {
+      "name": "Jørgensen, André",
+      "affiliation": "Technical University of Denmark"
+    },
+    {
+      "name": "Vogel, Nicola Alexandra",
+      "affiliation": "Technical University of Denmark; University of Copenhagen",
+      "orcid": "0009-0006-1077-6007"
+    },
+    {
+      "name": "Rubin, Joshua D.",
+      "affiliation": "Technical University of Denmark; The University of British Columbia",
+      "orcid": "0000-0002-6929-1892"
+    },
+    {
+      "name": "Sackett, Peter Wad",
+      "affiliation": "Technical University of Denmark"
+    },
+    {
+      "name": "Renaud, Gabriel",
+      "affiliation": "Université Laval; Technical University of Denmark"
+    }
   ],
   "license": "MIT",
-  "keywords": ["mitochondrial genome", "circular genome", "multiple sequence alignment", "variation graph", "genome rotation", "strand orientation"],
+  "keywords": [
+    "mitochondrial genome",
+    "circular genome",
+    "multiple sequence alignment",
+    "pairwise alignment",
+    "genome rotation",
+    "strand orientation",
+    "variation graph",
+    "pangenome graph"
+  ],
   "related_identifiers": [
-    {"identifier": "10.64898/2026.12.17.774946", "relation": "isSupplementTo", "scheme": "doi", "resource_type": "publication-preprint"}
+    {
+      "identifier": "10.64898/2026.12.17.774946",
+      "relation": "isSupplementTo",
+      "scheme": "doi",
+      "resource_type": "publication-preprint"
+    }
   ]
 }

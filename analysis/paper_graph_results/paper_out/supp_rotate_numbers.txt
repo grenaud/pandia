@@ -1,0 +1,8 @@
+142 cases; 80 simulated, 62 empirical
+rotate emp: mean kept 99.98, mean orient (masked) 99.17, mean orient (strict) 89.30, cases all correct (masked) 58/62
+rotate sim: mean kept 73.4; cases with every genome kept 31/80; kept genomes placed within 10 columns: True
+rotate_m0 emp: mean kept 99.91, mean orient (masked) 99.10, mean orient (strict) 89.24, cases all correct (masked) 55/62
+rotate_m0 sim: mean kept 22.5; cases with every genome kept 2/80; kept genomes placed within 10 columns: True
+pandia: emp orient 100.0, sim orient 100.0, sim start10 100.0
+wall: rotate max 0.47 s per case, total 15.7 s; pandia_graph total 0.07 h
+entropy (common alphabet), 62 empirical cases: rotate - pandia median 0.00000, range -0.00495 to 0.16377; rotate kept all genomes in 60 of them

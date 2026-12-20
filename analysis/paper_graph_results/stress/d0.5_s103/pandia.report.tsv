@@ -1,0 +1,11 @@
+name	index	order	length	placed	strand	cut	identity	aligned_frac	passes	min_k	extrapolated_bp	shared_bp	inversion_bp	kmer_cis	kmer_trans	kmer_agrees	component	kmer_start_diff	note
+L007	0	7	16536	True	-	5877	0.9737	0.9978	4	15	0	12040	0	65	826	yes	0	5	
+L008	1	6	16612	True	-	13878	0.8395	0.9696	4	15	0	12121	0	68	813	yes	0	9	
+L009	2	4	16504	True	-	303	0.9734	0.9976	4	15	0	12863	0	81	1483	yes	0	1	
+L010	3	3	16475	True	-	5641	0.8284	0.9804	3	15	0	12854	0	59	1463	yes	0	-6	
+L002	4	5	16539	True	+	16097	0.9089	0.9820	4	15	0	12730	0	1275	70	yes	0	-1	
+L005	5	0	16555	True	+	16537	1.0000	1.0000	0	0	0	16555	0	16453	96	yes	0	-1	
+L006	6	1	16541	True	+	12999	0.9466	0.9966	1	15	0	15694	0	9455	89	yes	0	4	
+L001	7	2	16516	True	-	812	0.8331	0.9775	2	15	0	13592	0	89	2266	yes	0	3	
+L003	8	8	16793	True	+	5235	0.7481	0.9179	4	15	0	10268	0	430	89	yes	0	-1	
+L004	9	9	16629	True	-	7549	0.9365	0.9931	4	15	0	10050	0	73	369	yes	0	-1	

@@ -1,0 +1,65 @@
+chain_graph start Sun Dec 20 09:18:20 EST 2026 34c6e87 pandia 0.2.0-dev load: 0.59 0.42 0.27
+main rc=0 Sun Dec 20 09:25:26 EST 2026 load: 1.59 1.52 0.89
+heldout rc=0 Sun Dec 20 09:27:52 EST 2026 load: 1.57 1.57 1.01
+scaling rc=0 Sun Dec 20 09:36:35 EST 2026 load: 1.44 1.42 1.19
+stress done Sun Dec 20 09:37:09 EST 2026 load: 1.27 1.38 1.18
+sarco_raw rc=0 Sun Dec 20 09:37:29 EST 2026 load: 1.31 1.38 1.18
+chain_graph all timed runs done Sun Dec 20 09:42:41 EST 2026
+retime cases: 55: sim_n10_d0.02_shift_r0
+sim_n10_d0.02_shift_r1
+sim_n10_d0.02_shift_r2
+sim_n10_d0.02_shift_r3
+sim_n10_d0.02_shift_r4
+sim_n10_d0.02_shift_rc_r0
+sim_n10_d0.02_shift_rc_r1
+sim_n10_d0.02_shift_rc_r2
+sim_n10_d0.02_shift_rc_r3
+sim_n10_d0.02_shift_rc_r4
+sim_n10_d0.05_shift_r0
+sim_n10_d0.05_shift_r1
+sim_n10_d0.05_shift_r2
+sim_n10_d0.05_shift_r3
+sim_n10_d0.05_shift_r4
+sim_n10_d0.05_shift_rc_r0
+sim_n10_d0.05_shift_rc_r1
+sim_n10_d0.05_shift_rc_r2
+sim_n10_d0.05_shift_rc_r3
+sim_n10_d0.05_shift_rc_r4
+sim_n10_d0.1_shift_r0
+sim_n10_d0.1_shift_r1
+sim_n10_d0.1_shift_r2
+sim_n10_d0.1_shift_r3
+sim_n10_d0.1_shift_r4
+sim_n10_d0.1_shift_rc_r0
+sim_n10_d0.1_shift_rc_r1
+sim_n10_d0.2_shift_r0
+sim_n10_d0.2_shift_r1
+sim_n10_d0.2_shift_r2
+sim_n10_d0.2_shift_r3
+sim_n10_d0.2_shift_r4
+sim_n10_d0.3_shift_r0
+sim_n10_d0.3_shift_r1
+sim_n10_d0.3_shift_r2
+sim_n10_d0.3_shift_r3
+sim_n10_d0.3_shift_r4
+sim_n10_d0.4_shift_r0
+sim_n10_d0.4_shift_r1
+sim_n10_d0.4_shift_r2
+sim_n10_d0.4_shift_r3
+sim_n10_d0.4_shift_r4
+sim_n25_d0.02_shift_r0
+sim_n25_d0.02_shift_r1
+sim_n25_d0.02_shift_r2
+sim_n25_d0.1_shift_r0
+sim_n25_d0.1_shift_r1
+sim_n25_d0.1_shift_r2
+sim_n25_d0.1_shift_rc_r0
+sim_n25_d0.1_shift_rc_r1
+sim_n25_d0.1_shift_rc_r2
+sim_n25_d0.3_shift_r0
+sim_n25_d0.3_shift_r1
+sim_n25_d0.3_shift_r2
+sim_n50_d0.1_shift_rc_r1
+retime start load: 1.43 1.64 1.38
+retime rc=0 Sun Dec 20 09:44:15 EST 2026 load: 1.22 1.52 1.36
+TIMING_DONE written Sun Dec 20 09:44:15 EST 2026
