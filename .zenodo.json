@@ -1,7 +1,8 @@
 {
-  "title": "Pandia: rotating and orienting circular genomes for multiple sequence alignment by progressive variation-graph alignment",
+  "title": "Pandia: rotating and orienting circular genomes for multiple sequence alignment by progressive circular alignment",
   "upload_type": "software",
-  "description": "Pandia rotates and reverse-complements a set of circular genomes (such as mitochondrial genomes) so that all start at the same homologous position and lie on the same strand before multiple sequence alignment. It orders the sequences along a neighbor-joining tree of strand- and rotation-invariant k-mer distances, grows a variation graph with vg giraffe in this order, and cuts every sequence at the position homologous to a common start, in a common orientation. This archive contains the code, the benchmark scripts and the analysis scripts used in the accompanying article.",
+  "version": "1.0.0",
+  "description": "Pandia rotates and reverse-complements a set of circular genomes (such as mitochondrial genomes) so that all start at the same homologous position and lie on the same strand before multiple sequence alignment. It orders the sequences along a neighbor-joining tree of strand- and rotation-invariant k-mer distances. In this order, each genome is aligned with Pandia's own circular pairwise aligner to its closest already placed relatives and mapped onto the coordinates of a founder genome; the common start is projected through these progressive coordinate maps, and every sequence is cut at the position homologous to it, in a common orientation. Version 1.0.0 is a self-contained C++17 program that depends only on the C++ standard library and zlib and calls no external program. This archive contains the code, the benchmark scripts and the analysis scripts used in the accompanying article.",
   "creators": [
     {
       "name": "Balicki, Alexandra",
@@ -35,7 +36,7 @@
     "mitochondrial genome",
     "circular genome",
     "multiple sequence alignment",
-    "variation graph",
+    "pairwise alignment",
     "genome rotation",
     "strand orientation"
   ],

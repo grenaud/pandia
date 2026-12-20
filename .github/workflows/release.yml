@@ -1,0 +1,284 @@
+# Release: build the Pandia binaries and publish them as a GitHub release.
+#
+# Push a tag vX.Y.Z whose X.Y.Z equals PANDIA_VERSION in cpp/src/version.hpp (the workflow fails
+# otherwise). Three binaries are built and tested:
+#   linux-x86_64   ubuntu-latest      fully static (-DPANDIA_STATIC=ON, libz.a from zlib1g-dev)
+#   linux-aarch64  ubuntu-24.04-arm   fully static
+#   macos-arm64    macos-latest       system zlib (dynamic), runs on macOS 11.0 or later
+# Each is packaged as pandia-<ver>-<platform>.tar.gz (directory pandia-<ver>-<platform>/ with
+# bin/pandia, README.md, LICENSE and CHANGELOG.md) with a SHA-256 checksum file
+# pandia-<ver>-<platform>.tar.gz.sha256 (verify with `sha256sum -c` or `shasum -a 256 -c`).
+# The release is titled "Pandia <ver>"; its notes are the section "## <ver>" of CHANGELOG.md.
+#
+# Zenodo: the Zenodo GitHub integration archives the release (and mints a new version DOI under
+# the concept DOI) when the release is published, using the metadata in .zenodo.json. Releases
+# created with the workflow's GITHUB_TOKEN do send the webhook Zenodo listens to (only new
+# workflow runs are suppressed for such events).
+#
+# Dry run: start the workflow by hand (Actions > Release > Run workflow). It checks the version,
+# builds, tests and packages the binaries and uploads them as workflow artifacts, but creates no
+# release.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    name: Check version and extract release notes
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Read the version and check it against the tag
+        id: version
+        run: |
+          version=$(sed -n 's/^#define PANDIA_VERSION "\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p' cpp/src/version.hpp)
+          if [ -z "$version" ]; then
+            echo "::error file=cpp/src/version.hpp::could not read PANDIA_VERSION"
+            exit 1
+          fi
+          echo "PANDIA_VERSION in cpp/src/version.hpp: $version"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "::error::tag $GITHUB_REF_NAME does not match PANDIA_VERSION $version in cpp/src/version.hpp (expected tag v$version)"
+              exit 1
+            fi
+            echo "tag $GITHUB_REF_NAME matches"
+            # Zenodo takes the version from .zenodo.json, GitHub's citation box from CITATION.cff.
+            grep -q "^version: $version\$" CITATION.cff || { echo "::error file=CITATION.cff::version is not $version"; exit 1; }
+            grep -q "\"version\": \"$version\"" .zenodo.json || { echo "::error file=.zenodo.json::version is not $version"; exit 1; }
+          else
+            echo "not a tag ($GITHUB_REF_TYPE $GITHUB_REF_NAME): dry run, no release"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Extract the release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # Lines after the heading "## <version>" (also "## [<version>]", "## v<version>",
+          # "## <version> (date)") up to the next "## " heading, without surrounding blank lines.
+          awk -v ver="$VERSION" '
+            /^## / {
+              if (found) exit
+              h = $2; gsub(/^\[|\]$/, "", h); sub(/^v/, "", h)
+              if (h == ver) { found = 1; next }
+            }
+            found { line[++n] = $0 }
+            END {
+              s = 1; while (s <= n && line[s] ~ /^[ \t]*$/) s++
+              e = n; while (e >= s && line[e] ~ /^[ \t]*$/) e--
+              for (i = s; i <= e; i++) print line[i]
+            }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::error file=CHANGELOG.md::no section '## $VERSION' (or it is empty)"
+            exit 1
+          fi
+          cat release-notes.md
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: error
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            os: ubuntu-24.04
+            cmake_args: -DPANDIA_STATIC=ON
+            file_arch: x86-64
+          - platform: linux-aarch64
+            os: ubuntu-24.04-arm
+            cmake_args: -DPANDIA_STATIC=ON
+            file_arch: aarch64
+          - platform: macos-arm64
+            os: macos-latest
+            cmake_args: -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DCMAKE_OSX_ARCHITECTURES=arm64
+            file_arch: arm64
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      PLATFORM: ${{ matrix.platform }}
+      FILE_ARCH: ${{ matrix.file_arch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake make g++ zlib1g-dev file
+
+      # macOS: CMake is preinstalled on the runner and zlib comes with the SDK.
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake_args }}
+
+      - name: Build
+        run: cmake --build build --parallel 4
+
+      - name: Strip
+        run: |
+          strip build/pandia
+          if [ "$RUNNER_OS" = macOS ]; then
+            # strip invalidates the linker's ad-hoc signature, which arm64 macOS requires.
+            codesign --force --sign - build/pandia
+            codesign --verify --verbose build/pandia
+          fi
+
+      - name: Check the binary (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          info=$(file -b build/pandia)
+          echo "$info"
+          case "$info" in
+            *"statically linked"*) ;;
+            *) echo "::error::build/pandia is not statically linked"; exit 1 ;;
+          esac
+          case "$info" in
+            *"$FILE_ARCH"*) ;;
+            *) echo "::error::build/pandia is not a $FILE_ARCH executable"; exit 1 ;;
+          esac
+          build/pandia --version
+
+      - name: Check the binary (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          file build/pandia
+          lipo -archs build/pandia
+          [ "$(lipo -archs build/pandia)" = "$FILE_ARCH" ] || { echo "::error::build/pandia is not $FILE_ARCH only"; exit 1; }
+          otool -L build/pandia
+          # Only libraries that ship with macOS (libz, libc++, libSystem).
+          if otool -L build/pandia | tail -n +2 | awk '{print $1}' | grep -v -E '^(/usr/lib/|/System/)'; then
+            echo "::error::build/pandia links to a library outside the system"
+            exit 1
+          fi
+          # (awk reads to the end: an early exit could fail the pipeline with SIGPIPE under pipefail)
+          minos=$(otool -l build/pandia | awk '/cmd LC_BUILD_VERSION/ { f = 1 } f && $1 == "minos" && !done { print $2; done = 1 }')
+          echo "minimum macOS version: $minos"
+          [ "$minos" = 11.0 ] || { echo "::error::deployment target is '$minos', expected 11.0"; exit 1; }
+          build/pandia --version
+
+      - name: Test
+        working-directory: build
+        run: ctest --output-on-failure
+
+      - name: Package
+        run: |
+          name="pandia-$VERSION-$PLATFORM"
+          mkdir -p "dist/$name/bin"
+          cp build/pandia "dist/$name/bin/pandia"
+          cp README.md LICENSE CHANGELOG.md "dist/$name/"
+          chmod 755 "dist/$name" "dist/$name/bin" "dist/$name/bin/pandia"
+          chmod 644 "dist/$name/README.md" "dist/$name/LICENSE" "dist/$name/CHANGELOG.md"
+          # COPYFILE_DISABLE: no AppleDouble (._*) files from the macOS tar.
+          if [ "$RUNNER_OS" = Linux ]; then
+            tar --owner=0 --group=0 --numeric-owner -C dist -czf "dist/$name.tar.gz" "$name"
+          else
+            COPYFILE_DISABLE=1 tar -C dist -czf "dist/$name.tar.gz" "$name"
+          fi
+          cd dist
+          if command -v sha256sum > /dev/null; then
+            sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+          else
+            shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+          fi
+          cat "$name.tar.gz.sha256"
+          tar -tzvf "$name.tar.gz"
+
+      - name: Check the package
+        run: |
+          name="pandia-$VERSION-$PLATFORM"
+          cd dist
+          if command -v sha256sum > /dev/null; then
+            sha256sum -c "$name.tar.gz.sha256"
+          else
+            shasum -a 256 -c "$name.tar.gz.sha256"
+          fi
+          mkdir unpacked
+          tar -C unpacked -xzf "$name.tar.gz"
+          [ "$(ls unpacked)" = "$name" ]
+          for f in bin/pandia README.md LICENSE CHANGELOG.md; do
+            [ -f "unpacked/$name/$f" ] || { echo "::error::$f missing from $name.tar.gz"; exit 1; }
+          done
+          out=$("unpacked/$name/bin/pandia" --version)
+          echo "$out"
+          [ "$out" = "pandia $VERSION" ] || { echo "::error::unexpected --version output: $out"; exit 1; }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pandia-${{ needs.version.outputs.version }}-${{ matrix.platform }}
+          path: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+          if-no-files-found: error
+
+  release:
+    name: Create the GitHub release
+    needs: [version, build]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pandia-*
+          path: dist
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: notes
+
+      - name: Check the files
+        run: |
+          ls -l dist
+          cd dist
+          sha256sum -c ./*.tar.gz.sha256
+          n=$(ls ./*.tar.gz | wc -l)
+          [ "$n" -eq 3 ] || { echo "::error::expected 3 tarballs, found $n"; exit 1; }
+
+      # Publishing the release (not a draft) triggers the Zenodo archive.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" \
+            --verify-tag \
+            --title "Pandia $VERSION" \
+            --notes-file notes/release-notes.md \
+            dist/*.tar.gz dist/*.tar.gz.sha256

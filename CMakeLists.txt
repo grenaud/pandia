@@ -42,6 +42,9 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   add_compile_options(-ffp-contract=off)
 endif()
 
+if(PANDIA_STATIC AND APPLE)
+  message(FATAL_ERROR "PANDIA_STATIC is for Linux; macOS does not support fully static executables")
+endif()
 if(PANDIA_STATIC)
   set(ZLIB_USE_STATIC_LIBS ON)  # honored by FindZLIB from CMake 3.24
   set(CMAKE_FIND_LIBRARY_SUFFIXES .a)
@@ -74,6 +77,9 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 if(PANDIA_STATIC)
   target_link_options(pandia PRIVATE -static)
+  # With glibc < 2.34 a static executable must contain all of libpthread, or std::thread crashes
+  # (weak symbols left unresolved); harmless with newer glibc, where libpthread is empty.
+  target_link_libraries(pandia PRIVATE -Wl,--whole-archive -lpthread -Wl,--no-whole-archive)
 endif()
 
 include(GNUInstallDirs)
@@ -97,5 +103,5 @@ if(PANDIA_BUILD_TESTS)
                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/example_apes6/apes6
                    -P ${PANDIA_TEST_DIR}/run_example.cmake)
   add_test(NAME version COMMAND pandia --version)
-  set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "^pandia ${PANDIA_VERSION}")
+  set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "^pandia ${PANDIA_VERSION}\n?$")
 endif()

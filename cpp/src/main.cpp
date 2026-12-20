@@ -37,7 +37,7 @@ const char* const kHelp =
     "                        out/mito.tree.nwk, out/mito.order.txt, out/mito.distances.tsv,\n"
     "                        out/mito.run.json (the directory is created if missing)\n"
     "  -t, --threads N       threads (default 4)\n"
-    "  -v, --verbose         more messages (-vv: debug)\n"
+    "  -v, --verbose         debug messages\n"
     "  --version             show program's version number and exit\n"
     "\n"
     "guide tree:\n"
@@ -214,7 +214,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    g_verbosity = verbose > 1 ? 2 : 1;  // like cli.py: INFO by default, DEBUG with -vv
+    g_verbosity = verbose > 0 ? 2 : 1;  // INFO by default, DEBUG with -v (-vv is accepted too)
     if (ends_with_ci(output, ".fasta") || ends_with_ci(output, ".fa") || ends_with_ci(output, ".fna") ||
         ends_with_ci(output, ".gz"))
         log_warn("-o is a prefix and the extensions are added: writes " + output + ".fasta");

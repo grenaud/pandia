@@ -4,7 +4,11 @@
 
 - Pandia is now a **self-contained program**, written in C++17 (directory `cpp/`). It depends only
   on the C++ standard library and zlib and calls no external program: the vg toolkit is no
-  longer needed. Build with `make` in `cpp/`; the executable is `cpp/bin/pandia-cpp`.
+  longer needed.
+- Build with CMake from the repository root (`cmake -S . -B build && cmake --build build`, tests
+  with `ctest`, `cmake --install`) or with `make` in `cpp/`. The executable is named `pandia`
+  (`build/pandia` or `cpp/bin/pandia`). Prebuilt binaries are provided for Linux x86-64 and
+  ARM64 (fully static) and for macOS on Apple silicon, each with a SHA-256 checksum.
 - The variation graph is replaced by progressive coordinate maps: each genome, in guide-tree
   order, is aligned with Pandia's own circular pairwise aligner to its closest already placed
   relatives and mapped onto the coordinates of one founder genome; the common start is projected

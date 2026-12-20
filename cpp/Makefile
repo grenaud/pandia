@@ -5,7 +5,9 @@
 #                      by the Python comparison scripts in tests/)
 #   make clean
 CXX      ?= g++
-CXXFLAGS ?= -O3 -std=c++17 -ffp-contract=off -Wall -Wextra -pthread
+CXXFLAGS ?= -O3 -Wall -Wextra
+# Required whatever CXXFLAGS is set to (e.g. by a conda compiler activation).
+override CXXFLAGS += -std=c++17 -ffp-contract=off -pthread
 LDLIBS   := -lz
 
 SRC     := $(wildcard src/*.cpp)

@@ -1,4 +1,4 @@
-# pandia-cpp: design
+# Pandia (C++): design
 
 A self-contained C++17 reimplementation of Pandia (src/pandia, Python + vg) with no dependency
 other than zlib (for .gz input) and the C++ standard library (std::thread for threads).
@@ -159,7 +159,7 @@ checks (_check_starts, _flag_inversions) are parallel. Results must not depend o
 
 ## CLI
 
-pandia-cpp -i FASTA -o PREFIX [-t 4] [-k K] [--sketch S] [--ladder branch|height|mean]
+pandia -i FASTA -o PREFIX [-t 4] [-k K] [--sketch S] [--ladder branch|height|mean]
  [--order tree|input] [--start seed|anchor|ref:NAME|motif:FASTA] [--no-snap] [--snap-max 100]
  [--relatives 4] [--min-identity 0.5] [--min-aligned 0.5] [--no-components]
  [--no-conserved-origin] [--start-check-bp 250] [--output-order input|tree] [-v] [--version]

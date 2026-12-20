@@ -1,0 +1,69 @@
+cff-version: 1.2.0
+message: "If you use Pandia, please cite the article below."
+type: software
+title: "Pandia"
+abstract: >-
+  Pandia rotates and reverse-complements a set of circular genomes (such as mitochondrial
+  genomes) so that all start at the same homologous position and lie on the same strand before
+  multiple sequence alignment. It is a self-contained C++17 program that depends only on the C++
+  standard library and zlib.
+version: 1.0.0
+license: MIT
+repository-code: "https://github.com/grenaud/pandia"
+keywords:
+  - mitochondrial genome
+  - circular genome
+  - multiple sequence alignment
+  - pairwise alignment
+  - genome rotation
+  - strand orientation
+authors:
+  - family-names: Balicki
+    given-names: Alexandra
+    affiliation: "Technical University of Denmark; The University of Queensland"
+  - family-names: Jørgensen
+    given-names: André
+    affiliation: "Technical University of Denmark"
+  - family-names: Vogel
+    given-names: Nicola Alexandra
+    affiliation: "Technical University of Denmark; University of Copenhagen"
+    orcid: "https://orcid.org/0009-0006-1077-6007"
+  - family-names: Rubin
+    given-names: Joshua D.
+    affiliation: "Technical University of Denmark; The University of British Columbia"
+    orcid: "https://orcid.org/0000-0002-6929-1892"
+  - family-names: Sackett
+    given-names: Peter Wad
+    affiliation: "Technical University of Denmark"
+  - family-names: Renaud
+    given-names: Gabriel
+    affiliation: "Université Laval; Technical University of Denmark"
+preferred-citation:
+  type: article
+  title: "Pandia: rotating and orienting circular genomes for multiple sequence alignment by progressive circular alignment"
+  authors:
+    - family-names: Balicki
+      given-names: Alexandra
+      affiliation: "Technical University of Denmark; The University of Queensland"
+    - family-names: Jørgensen
+      given-names: André
+      affiliation: "Technical University of Denmark"
+    - family-names: Vogel
+      given-names: Nicola Alexandra
+      affiliation: "Technical University of Denmark; University of Copenhagen"
+      orcid: "https://orcid.org/0009-0006-1077-6007"
+    - family-names: Rubin
+      given-names: Joshua D.
+      affiliation: "Technical University of Denmark; The University of British Columbia"
+      orcid: "https://orcid.org/0000-0002-6929-1892"
+    - family-names: Sackett
+      given-names: Peter Wad
+      affiliation: "Technical University of Denmark"
+    - family-names: Renaud
+      given-names: Gabriel
+      affiliation: "Université Laval; Technical University of Denmark"
+  journal: bioRxiv
+  year: 2026
+  status: preprint
+  doi: 10.64898/2026.12.17.774946
+  url: "https://doi.org/10.64898/2026.12.17.774946"

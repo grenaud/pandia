@@ -28,7 +28,7 @@ import tempfile
 
 import numpy as np
 
-sys.path.insert(0, __file__.rsplit("/bench/", 1)[0] + "/src")
+sys.path.insert(0, os.path.abspath(__file__).rsplit("/bench/", 1)[0] + "/src")
 from pandia.graph import locate, path_to_input  # noqa: E402
 from pandia.kmers import KmerProfile, relative_strand  # noqa: E402
 from pandia.seqio import read_fasta, vg_safe  # noqa: E402
