@@ -13,8 +13,8 @@ dependencies = ["numpy>=1.17"]
 authors = [
     {name = "Alexandra Balicki"},
     {name = "André Jørgensen"},
-    {name = "Nicola Alexandra Vogel"},
-    {name = "Joshua D. Rubin"},
+    {name = "Nicola Vogel"},
+    {name = "Joshua Rubin"},
     {name = "Peter Wad Sackett"},
     {name = "Gabriel Renaud"},
 ]

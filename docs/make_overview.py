@@ -1,5 +1,4 @@
-"""Draw the README overview figure (docs/overview.svg and docs/overview.png) and the
-manuscript copy (docs/overview.pdf).
+"""Draw the README overview figure (docs/overview.svg and docs/overview.png).
 
 python docs/make_overview.py
 """
@@ -126,61 +125,43 @@ vline(root, yAB, yCDE)
 ax.plot([root], [(yAB + yCDE) / 2], "o", color=INK, ms=5)
 for i, n in enumerate(NAMES):
     text(leaf_x + 8, ys[n], f"{n}  {i + 1}", size=9.5, va="center")
-text(X2 + 80, 252, "k-mers of both strands, NJ, midpoint\nroot, ladderized; 1–5 = progressive order",
+text(X2 + 80, 252, "k-mers of both strands, NJ, midpoint\nroot, ladderized; 1–5 = insertion order",
      size=8, color=MUTED, ha="center", va="top", linespacing=1.3)
 
 chevron(432)
 
-# 3  progressive alignment to the seed's coordinates
+# 3  progressive graph
 X3 = 475
-title(X3 - 4, 3, "Progressive alignment")
-BX, BL = 505, 160          # left end and length of the bars
-R3 = [82, 140, 198]        # seed, genome 2, genome 3
-# (blue offset, orange offset) of the two genes on each genome; both are 30 wide
-PLACE = [(14, 94), (52, 122), (38, 110)]
-GW, GH = 30, 14
+title(X3 - 4, 3, "Progressive graph")
+gy = 150
+nodes = [(X3 + 10, gy, 26), (X3 + 52, gy - 22, 20), (X3 + 52, gy + 22, 20), (X3 + 88, gy, 30),
+         (X3 + 134, gy - 22, 18), (X3 + 134, gy + 22, 18), (X3 + 168, gy, 26)]
+edges = [(0, 1), (0, 2), (1, 3), (2, 3), (3, 4), (3, 5), (4, 6), (5, 6)]
 
 
-def bar(y, name):
-    ax.add_patch(Rectangle((BX, y - 3), BL, 6, facecolor=BAR, edgecolor="none", zorder=2))
-    text(BX - 12, y, name, size=9.5, color=MUTED, ha="right", va="center")
+def node_mid(i, side):
+    x, y, w = nodes[i]
+    return (x + w, y) if side == "r" else (x, y)
 
 
-def ribbon(y0, y1, p0, p1, color, alpha, z):
-    """Alignment ribbon between a gene on the bar at y0 and its homolog on the bar at y1."""
-    pts = [(BX + p0, y0 + GH / 2), (BX + p0 + GW, y0 + GH / 2),
-           (BX + p1 + GW, y1 - GH / 2), (BX + p1, y1 - GH / 2)]
-    ax.add_patch(Polygon(pts, closed=True, facecolor=color, edgecolor="none", alpha=alpha, zorder=z))
-
-
-for i, (y, n) in enumerate(zip(R3, ["1", "2", "3"])):
-    bar(y, n)
-# genome 2 aligned to the seed, genome 3 aligned to genomes 2 and 1 (the latter drawn as an arc)
-for k in (0, 1):
-    col = (GENE_A, GENE_B)[k]
-    ribbon(R3[0], R3[1], PLACE[0][k], PLACE[1][k], col, 0.28, 1)
-    ribbon(R3[1], R3[2], PLACE[1][k], PLACE[2][k], col, 0.28, 1)
-for y, pl in zip(R3, PLACE):
-    for k, col in enumerate((GENE_A, GENE_B)):
-        gene(BX + pl[k], y, GW, GH, True, col)
-for y_end, rad in ((R3[1], 0.5), (R3[0], 0.3)):     # genome 3 points to its placed relatives
-    ax.add_patch(FancyArrowPatch((BX + BL + 8, R3[2]), (BX + BL + 8, y_end),
-                                 connectionstyle=f"arc3,rad={rad}",
-                                 arrowstyle="-|>,head_length=4,head_width=2.5", color=MUTED,
-                                 lw=1.1, mutation_scale=1, zorder=1))
-# start coordinate: defined on the seed, projected through the alignments
-sx = [BX + pl[0] for pl in PLACE]
-ax.plot([sx[0], sx[0]], [R3[0] - 22, R3[0] + GH / 2], color=INK, lw=1.4, ls=(0, (2, 2)), zorder=4)
-for k in (0, 1):
-    ax.plot([sx[k], sx[k + 1]], [R3[k] + GH / 2, R3[k + 1] - GH / 2], color=INK, lw=1.4,
-            ls=(0, (2, 2)), zorder=4)
-for k in (1, 2):
-    ax.plot([sx[k], sx[k]], [R3[k] - GH / 2, R3[k] + GH / 2], color=INK, lw=1.4,
-            ls=(0, (2, 2)), zorder=4)
-text(sx[0], R3[0] - 28, "start", size=8.5, color=INK, ha="center")
-text(BX - 12, R3[0] + 14, "seed", size=8.5, color=INK, ha="right", va="center")
-text(BX + BL, R3[2] + 27, "aligned to placed relatives", size=8.5, color=INK, ha="right")
-text(X3 + 102, 252, "each genome mapped to the seed's\ncoordinates; start projected to all",
+for a, b in edges:
+    (x0, y0), (x1, y1) = node_mid(a, "r"), node_mid(b, "l")
+    ax.plot([x0, x1], [y0, y1], color=MUTED, lw=1.3, zorder=1)
+for i, (x, y, w) in enumerate(nodes):
+    ax.add_patch(FancyBboxPatch((x, y - 8), w, 16, boxstyle="round,pad=0,rounding_size=4",
+                                facecolor="white", edgecolor=INK, lw=1.4, zorder=2))
+# circular closure: last node back to the first
+x_end = nodes[-1][0] + nodes[-1][2]
+ax.add_patch(FancyArrowPatch((x_end, gy), (nodes[0][0], gy), connectionstyle="arc3,rad=0.55",
+                             arrowstyle="-|>,head_length=5,head_width=3", color=MUTED, lw=1.2,
+                             mutation_scale=1, zorder=1))
+# common start projected through the graph
+sx = nodes[0][0] + 4
+ax.plot([sx, sx], [gy - 40, gy - 10], color=INK, lw=1.4, ls=(0, (2, 2)))
+text(sx, gy - 46, "start", size=8.5, color=INK, ha="center")
+text(X3 + 102, 75, "seed = genome 1", size=9, color=INK, ha="center")
+text(X3 + 102, 225, "add 2, 3, 4, 5 in tree order", size=8.5, color=INK, ha="center")
+text(X3 + 102, 252, "aligned with vg giraffe, added with\nvg augment; start projected to all",
      size=8, color=MUTED, ha="center", va="top", linespacing=1.3)
 
 chevron(708)
@@ -197,4 +178,3 @@ text(X4 + L / 2, 252, "one start, one strand:\nFASTA ready for MSA",
 out = os.path.dirname(os.path.abspath(__file__))
 fig.savefig(os.path.join(out, "overview.svg"), metadata={"Date": None})
 fig.savefig(os.path.join(out, "overview.png"), dpi=200)
-fig.savefig(os.path.join(out, "overview.pdf"))

@@ -18,7 +18,7 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, os.path.abspath(__file__).rsplit("/bench/", 1)[0] + "/src")
+sys.path.insert(0, __file__.rsplit("/bench/", 1)[0] + "/src")
 from pandia.seqio import Record, read_fasta, write_fasta  # noqa: E402
 
 

@@ -18,11 +18,10 @@ where orig' is the original with the partial inversions applied (same length).
 usage: manipulate.py IN.fasta OUT_PREFIX MODE SEED
 writes OUT_PREFIX.fasta, OUT_PREFIX.truth.tsv and OUT_PREFIX.ref.fasta (orig')
 """
-import os
 import random
 import sys
 
-sys.path.insert(0, os.path.abspath(__file__).rsplit("/bench/", 1)[0] + "/src")
+sys.path.insert(0, __file__.rsplit("/bench/", 1)[0] + "/src")
 from pandia.seqio import Record, read_fasta, revcomp, rotate, write_fasta  # noqa: E402
 
 
