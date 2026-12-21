@@ -1,6 +1,10 @@
 # Pandia
 
 [![bioRxiv](https://img.shields.io/badge/bioRxiv-10.64898%2F2026.12.17.774946-b31b1b.svg)](https://doi.org/10.64898/2026.12.17.774946)
+[![GitHub release](https://img.shields.io/github/v/release/grenaud/pandia)](https://github.com/grenaud/pandia/releases/latest)
+[![install with bioconda](https://img.shields.io/conda/vn/bioconda/pandia.svg?label=bioconda&color=brightgreen)](https://bioconda.github.io/recipes/pandia/README.html)
+[![Ubuntu PPA](https://img.shields.io/badge/Ubuntu%20PPA-grenaud%2Fpandia-E95420.svg?logo=ubuntu&logoColor=white)](https://launchpad.net/~grenaud/+archive/ubuntu/pandia)
+[![License](https://img.shields.io/github/license/grenaud/pandia)](LICENSE)
 
 Pandia rotates and reverse-complements a set of circular genomes (mitogenomes, plasmids,
 bacterial chromosomes) so that they all start at the same homologous position and are in the
@@ -87,6 +91,31 @@ itself. Align its output with the tool of your choice (MAFFT, MUSCLE, Clustal Om
 The output does not depend on the number of threads.
 
 ## Installation
+
+### Bioconda
+
+With [Bioconda](https://bioconda.github.io/) set up:
+
+```
+conda install -c bioconda pandia
+```
+
+### Ubuntu PPA
+
+On Ubuntu 24.04 LTS (noble) and 26.04 (resolute), install pandia from the author's
+[Launchpad PPA](https://launchpad.net/~grenaud/+archive/ubuntu/pandia):
+
+```
+sudo add-apt-repository ppa:grenaud/pandia
+sudo apt update
+sudo apt install pandia
+```
+
+### Homebrew (macOS and Linux)
+
+```
+brew install grenaud/tap/pandia
+```
 
 ### Prebuilt binaries
 
@@ -576,6 +605,20 @@ If you use Pandia, please cite the preprint:
 > bioRxiv (2026). https://doi.org/10.64898/2026.12.17.774946
 >
 > \*Equal contribution.
+
+BibTeX:
+
+```bibtex
+@article{Balicki2026Pandia,
+  author    = {Balicki, Alexandra and J{\o}rgensen, Andr{\'e} and Vogel, Nicola Alexandra and Rubin, Joshua D. and Sackett, Peter Wad and Renaud, Gabriel},
+  title     = {{Pandia}: rotating and orienting circular genomes for multiple sequence alignment by progressive variation-graph alignment},
+  journal   = {bioRxiv},
+  year      = {2026},
+  publisher = {{openRxiv}},
+  doi       = {10.64898/2026.12.17.774946},
+  url       = {https://doi.org/10.64898/2026.12.17.774946}
+}
+```
 
 Software archive: each release is archived on Zenodo. Version 0.1.0:
 https://doi.org/10.5281/zenodo.25398849; version 1.0.0: https://doi.org/10.5281/zenodo.25436956;
